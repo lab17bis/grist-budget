@@ -152,7 +152,10 @@ python3 -m http.server 8791 &   # depuis la racine du dépôt
 PORT=8791 python3 tests/test_budget.py        # parcours de la démonstration
 PORT=8791 python3 tests/test_installation.py  # installation, mise à jour, règles (API Grist simulée)
 PORT=8791 python3 tests/test_public.py        # page publique (API REST simulée)
+GRIST_URL=http://localhost:8484 python3 tests/test_regles_grist.py  # règles d'accès dans un vrai Grist (facultatif)
 ```
+
+`test_regles_grist.py` éprouve les règles dans un serveur grist-core qui fait confiance à un en-tête d'identité (`GRIST_FORWARD_AUTH_HEADER=X-User`, `GRIST_IGNORE_SESSION=true`) : visiteur sans compte, lecteur, porteur d'un projet, responsable d'un volet, écritures permises et refusées. Sans serveur joignable, il s'arrête sans échec.
 
 La version servie par GitHub Pages est figée dans `v1/` (`sh outils/figer-version.sh 1`) quand les tests passent.
 
