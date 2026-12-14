@@ -2,7 +2,7 @@
 
 > **Widget-outil pour Grist, clé en main.** Il ajoute à un document Grist un suivi budgétaire au Système de design de l'État (DSFR) : des enveloppes budgétaires, leurs dépenses et recettes (prévues, engagées, payées), des alertes de dépassement, et une vue de communication qui montre ce qui est financé sans jamais exposer le détail.
 
-Le détail d'un budget est réservé à son équipe ; le public ne voit que ce que l'équipe choisit de communiquer. Rattaché à [grist-projet](https://github.com/lab17bis/grist-projet), un budget suit un projet ou l'un de ses volets, et ses porteurs font partie de l'équipe du budget.
+Le détail d'un budget est réservé à son équipe ; le public ne voit que ce que l'équipe choisit de communiquer. Rattaché à [grist-projet](https://github.com/lab17bis/grist-projet), un budget suit un projet ou l'un de ses volets, ses porteurs font partie de l'équipe du budget, et la synthèse du projet affiche ses budgets en lecture seule.
 
 Tout se règle dans Grist, sans toucher au code. Le dépôt ne contient que le code : aucune donnée réelle.
 
