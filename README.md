@@ -60,6 +60,7 @@ Elle est calculée par Grist dans la colonne `Acces` de chaque budget. Elle réu
 | Ce budget n'est pas communiqué | Hors de l'équipe, un budget n'apparaît que s'il est communiqué, par ses seules colonnes publiques |
 | Seule l'équipe d'un budget le modifie | Modification et suppression réservées à l'équipe |
 | La personne qui enregistre un budget doit faire partie de son équipe | Personne ne crée un budget pour une autre équipe |
+| Lecture, puis écriture de l'équipe, permises après les refus précédents | Autorisations explicites, posées après tous les refus : elles rendent le budget utilisable dans un document qui refuse tout par défaut (règle « Par défaut : rien » de grist-projet), sans rien ouvrir de plus |
 
 Les propriétaires du document gardent tous les droits : réservez ce rôle aux personnes qui administrent le document. Après installation, vérifiez avec *Voir en tant que* dans *Permissions avancées*, ou avec le widget [grist-acces](https://github.com/lab17bis/grist-acces).
 

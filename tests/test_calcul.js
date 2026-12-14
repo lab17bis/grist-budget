@@ -54,7 +54,7 @@ var sens = K.colonnesSensibles(cols);
 verifier('colonnes sensibles : montants, équipe, notes, auteur', ['Montant_alloue', 'Gestionnaires', 'Notes', 'Cree_par', 'Prevu', 'Engage', 'Paye', 'Reste', 'Acces', 'Recettes_prevues'].every(function (x) { return sens.indexOf(x) >= 0; }));
 verifier('colonnes sensibles : jamais les colonnes publiques', K.COLONNES_PUBLIQUES.every(function (x) { return sens.indexOf(x) < 0; }));
 var rg = K.regles(cols);
-verifier('règles : format commun (table, cols, formule, droits, memo, effet)', rg.every(function (x) { return x.table && x.cols && x.formule && /^-[CRUDS]+$/.test(x.droits) && x.memo && x.effet; }));
+verifier('règles : format commun (table, cols, formule, droits, memo, effet)', rg.every(function (x) { return x.table && x.cols && x.formule && /^[-+][CRUDS]+$/.test(x.droits) && x.memo && x.effet; }));
 verifier('règles : lignes réservées à l\'équipe, propriétaires exceptés', rg.some(function (x) { return x.table === 'Budget_lignes' && x.cols === '*' && /R/.test(x.droits) && /user\.Access != OWNER/.test(x.formule) && /rec\.Acces/.test(x.formule); }));
 verifier('règles : budget non communiqué masqué', rg.some(function (x) { return x.table === 'Budgets' && x.cols === '*' && x.droits === '-R' && /Communication not in/.test(x.formule); }));
 verifier('règles : colonnes sensibles masquées hors équipe', rg.some(function (x) { return x.table === 'Budgets' && x.cols !== '*' && x.droits === '-R' && x.cols.split(',').indexOf('Montant_alloue') >= 0; }));
@@ -63,5 +63,8 @@ verifier('règles : écriture vérifiée sur la ligne créée (newRec)', rg.filt
 verifier('état : payé en partie, payé, engagé, prévu, recettes, annulé', K.etat({ Montant_prevu: 6500, Montant_engage: 6500, Montant_paye: 3000 }) === 'Payé en partie' &&
   K.etat({ Montant_engage: 100, Montant_paye: 100 }) === 'Payé' && K.etat({ Montant_prevu: 100, Montant_paye: 120 }) === 'Payé' && K.etat({ Montant_engage: 5 }) === 'Engagé' &&
   K.etat({}) === 'Prévu' && K.etat({ Nature: 'Recette', Montant_engage: 10, Montant_paye: 5 }) === 'Encaissé en partie' && K.etat({ Nature: 'Recette' }) === 'Attendu' && K.etat({ Annule: true, Montant_paye: 3 }) === 'Annulé');
+verifier('règles : autorisations seulement après tous les refus de chaque table', ['Budgets', 'Budget_lignes'].every(function (t) {
+  var l = rg.filter(function (x) { return x.table === t && x.cols === '*'; }), premier = l.findIndex(function (x) { return x.droits[0] === '+'; });
+  return premier > 0 && l.slice(premier).every(function (x) { return x.droits[0] === '+'; }); }));
 console.log(ok + ' OK, ' + ko + ' échec(s)');
 process.exit(ko ? 1 : 0);

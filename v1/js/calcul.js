@@ -183,7 +183,9 @@
     montants: 'Les montants détaillés sont réservés à l\'équipe du budget',
     cache: 'Ce budget n\'est pas communiqué',
     modifier: 'Seule l\'équipe d\'un budget le modifie',
-    garder: 'La personne qui enregistre un budget doit faire partie de son équipe'
+    garder: 'La personne qui enregistre un budget doit faire partie de son équipe',
+    lire: 'Lecture permise après les refus précédents',
+    ecrire: 'Écriture de l\'équipe permise après les refus précédents'
   };
   function regles(colonnesBudgets) {
     var NP = 'user.Access != OWNER';
@@ -204,6 +206,16 @@
       effet: 'seule l\'équipe d\'un budget le modifie ou le retire' });
     r.push({ table: 'Budgets', cols: '*', formule: NP + ' and not ' + membre('newRec'), droits: '-CU', memo: MEMOS.garder,
       effet: 'la personne qui crée ou modifie un budget en fait toujours partie (elle y est inscrite d\'office à la création)' });
+    // Autorisations explicites, après les refus : elles ne profitent qu'à l'équipe (et, en lecture, aux budgets communiqués).
+    // Indispensables quand le document refuse tout par défaut (règle « Par défaut : rien » de grist-projet), sans effet sinon.
+    r.push({ table: 'Budgets', cols: '*', formule: 'True', droits: '+R', memo: MEMOS.lire,
+      effet: 'après les refus ci-dessus, chacun lit ce qui lui reste permis : son budget en entier, les autres budgets communiqués par leurs colonnes publiques, même si le document refuse tout par défaut' });
+    r.push({ table: 'Budgets', cols: '*', formule: 'user.Access in [EDITOR, OWNER]', droits: '+CUD', memo: MEMOS.ecrire,
+      effet: 'les éditeurs de l\'équipe gèrent leurs budgets, même si le document refuse tout par défaut' });
+    r.push({ table: 'Budget_lignes', cols: '*', formule: 'True', droits: '+R', memo: MEMOS.lire,
+      effet: 'l\'équipe du budget lit ses lignes, même si le document refuse tout par défaut' });
+    r.push({ table: 'Budget_lignes', cols: '*', formule: 'user.Access in [EDITOR, OWNER]', droits: '+CUD', memo: MEMOS.ecrire,
+      effet: 'les éditeurs de l\'équipe gèrent les lignes de leurs budgets, même si le document refuse tout par défaut' });
     return r;
   }
 
