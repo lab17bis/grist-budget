@@ -631,7 +631,8 @@
       '<div class="fr-input-group"><label class="fr-label" for="rg-seuil">Seuil d\'alerte (% de l\'enveloppe engagée)<span class="fr-hint-text">Au-delà, le budget est signalé. Par défaut : 90.</span></label><input class="fr-input" type="number" min="1" max="100" id="rg-seuil" value="' + esc(b.seuil || K.DEFAUTS.seuil) + '"></div></section></div>';
   }
   function colonnesBudgets() { return DEMO ? ['Intitule', 'Projet', 'Volet', 'Exercice', 'Montant_alloue', 'Gestionnaires', 'Communication', 'Message_public', 'Notes', 'Cree_par', 'Projet_nom', 'Prevu', 'Engage', 'Paye', 'Recettes_prevues', 'Recettes_encaissees', 'Reste', 'Acces', 'Public_montant', 'Public_realise', 'Public_repartition', NOM_COLONNE_CONFIG] : colonnesDe('Budgets').map(function (c) { return c.colId; }); }
-  var PARTAGE = [['Projets, Volets', 'suivi de projets (outil de référence)', 'en lecture seule : rattachement d\'un budget à un projet et à un volet ; leurs porteurs et responsables font partie de l\'équipe du budget']];
+  var PARTAGE = [['Projets', 'grist-projet (outil de référence)', 'en lecture seule : rattachement d\'un budget à un projet ; ses porteurs et le rôle Administration font partie de l\'équipe du budget'],
+    ['Volets', 'grist-projet (outil de référence)', 'en lecture seule : rattachement d\'un budget à un volet ; ses responsables font partie de l\'équipe du budget']];
   function optionsDonnees() {
     return { demo: DEMO, tables: ['Budgets', 'Budget_lignes'], partage: PARTAGE, regles: K.regles(colonnesBudgets()), anciens: [], liens: [],
       noteRegles: 'Les règles s\'appuient sur la colonne calculée <code>Acces</code> de chaque budget : les adresses écrites dans « Gestionnaires », la personne qui a créé le budget, ' +
