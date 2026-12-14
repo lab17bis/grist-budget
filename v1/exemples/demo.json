@@ -1,0 +1,40 @@
+{
+  "_commentaire": "Données entièrement fictives. Dates relatives : J-30 = il y a 30 jours ; exercice : A0 = année en cours.",
+  "tables": {
+    "Projets": [
+      { "id": 1, "Titre": "Simplifier l'accueil des nouveaux agents", "Visibilite": "Ouvert" },
+      { "id": 2, "Titre": "Tableau de bord des demandes usagers", "Visibilite": "Ouvert" },
+      { "id": 3, "Titre": "Expérimentation d'un espace de travail partagé", "Visibilite": "Ouvert" }
+    ],
+    "Volets": [
+      { "id": 1, "Projet": 1, "Nom": "Connaître les besoins" },
+      { "id": 2, "Projet": 1, "Nom": "Livret d'accueil" },
+      { "id": 3, "Projet": 1, "Nom": "Journée d'intégration" }
+    ],
+    "Budgets": [
+      { "id": 1, "Intitule": "Livret d'accueil", "Projet": 1, "Volet": 2, "Exercice": "A0", "Montant_alloue": 12000, "Gestionnaires": "camille.exemple@exemple.fr", "Communication": "Montant et répartition", "Message_public": "Financé sur les crédits de formation des personnels.", "Notes": "Deux devis demandés pour l'impression." },
+      { "id": 2, "Intitule": "Journée d'intégration", "Projet": 1, "Volet": 3, "Exercice": "A0", "Montant_alloue": 4500, "Gestionnaires": "alex.exemple@exemple.fr", "Communication": "Montant global", "Message_public": "" , "Notes": "" },
+      { "id": 3, "Intitule": "Aménagement de l'espace partagé", "Projet": 3, "Volet": 0, "Exercice": "A0", "Montant_alloue": 25000, "Gestionnaires": "dominique.exemple@exemple.fr", "Communication": "Non communiqué", "Message_public": "", "Notes": "Cofinancement demandé au fonds d'innovation." },
+      { "id": 4, "Intitule": "Développement du tableau de bord", "Projet": 2, "Volet": 0, "Exercice": "A0", "Montant_alloue": 8000, "Gestionnaires": "sacha.exemple@exemple.fr", "Communication": "Non communiqué", "Message_public": "", "Notes": "" },
+      { "id": 5, "Intitule": "Livret d'accueil (première édition)", "Projet": 1, "Volet": 2, "Exercice": "A-1", "Montant_alloue": 6000, "Gestionnaires": "camille.exemple@exemple.fr", "Communication": "Montant global", "Message_public": "Première édition, imprimée à 300 exemplaires.", "Notes": "" }
+    ],
+    "Budget_lignes": [
+      { "id": 1, "Budget": 1, "Libelle": "Rédaction et relecture", "Nature": "Dépense", "Categorie": "Prestations", "Montant_prevu": 3500, "Montant_engage": 3500, "Montant_paye": 3500, "Date": "J-60", "Tiers": "Atelier d'écriture (fictif)", "Reference": "BC-0001" },
+      { "id": 2, "Budget": 1, "Libelle": "Mise en page", "Nature": "Dépense", "Categorie": "Prestations", "Montant_prevu": 2800, "Montant_engage": 2800, "Montant_paye": 0, "Date": "J-20", "Tiers": "Studio graphique (fictif)", "Reference": "BC-0002" },
+      { "id": 3, "Budget": 1, "Libelle": "Impression de 500 exemplaires", "Nature": "Dépense", "Categorie": "Matériel", "Montant_prevu": 3200, "Montant_engage": 0, "Montant_paye": 0, "Date": "J+30", "Tiers": "", "Reference": "Devis à comparer" },
+      { "id": 4, "Budget": 1, "Libelle": "Version en ligne accessible", "Nature": "Dépense", "Categorie": "Communication", "Montant_prevu": 1500, "Montant_engage": 0, "Montant_paye": 0, "Date": "J+45" },
+      { "id": 5, "Budget": 1, "Libelle": "Traduction (abandonnée)", "Nature": "Dépense", "Categorie": "Prestations", "Montant_prevu": 900, "Montant_engage": 0, "Montant_paye": 0, "Date": "J-40", "Annule": true },
+      { "id": 6, "Budget": 2, "Libelle": "Location de salle", "Nature": "Dépense", "Categorie": "Fonctionnement", "Montant_prevu": 1200, "Montant_engage": 1200, "Montant_paye": 0, "Date": "J+15", "Tiers": "Salle municipale (fictive)" },
+      { "id": 7, "Budget": 2, "Libelle": "Restauration", "Nature": "Dépense", "Categorie": "Fonctionnement", "Montant_prevu": 1800, "Montant_engage": 0, "Montant_paye": 0, "Date": "J+15" },
+      { "id": 8, "Budget": 2, "Libelle": "Déplacements des intervenants", "Nature": "Dépense", "Categorie": "Déplacements", "Montant_prevu": 600, "Montant_engage": 0, "Montant_paye": 0, "Date": "J+15" },
+      { "id": 9, "Budget": 3, "Libelle": "Mobilier modulable", "Nature": "Dépense", "Categorie": "Investissement", "Montant_prevu": 14000, "Montant_engage": 14000, "Montant_paye": 9000, "Date": "J-35", "Tiers": "Fournisseur (fictif)", "Reference": "Marché 2026-12" },
+      { "id": 10, "Budget": 3, "Libelle": "Écrans et visioconférence", "Nature": "Dépense", "Categorie": "Matériel", "Montant_prevu": 7000, "Montant_engage": 6500, "Montant_paye": 0, "Date": "J-10" },
+      { "id": 11, "Budget": 3, "Libelle": "Accompagnement au changement", "Nature": "Dépense", "Categorie": "Prestations", "Montant_prevu": 3000, "Montant_engage": 0, "Montant_paye": 0, "Date": "J+60" },
+      { "id": 12, "Budget": 3, "Libelle": "Fonds d'innovation (cofinancement)", "Nature": "Recette", "Categorie": "Autre", "Montant_prevu": 10000, "Montant_engage": 10000, "Montant_paye": 5000, "Date": "J-30", "Tiers": "Fonds régional (fictif)", "Reference": "Convention 2026-07" },
+      { "id": 13, "Budget": 4, "Libelle": "Développement des écrans", "Nature": "Dépense", "Categorie": "Prestations", "Montant_prevu": 6500, "Montant_engage": 6500, "Montant_paye": 3000, "Date": "J-50" },
+      { "id": 14, "Budget": 4, "Libelle": "Tests avec les usagers", "Nature": "Dépense", "Categorie": "Prestations", "Montant_prevu": 2400, "Montant_engage": 2000, "Montant_paye": 0, "Date": "J+20" },
+      { "id": 15, "Budget": 5, "Libelle": "Impression de 300 exemplaires", "Nature": "Dépense", "Categorie": "Matériel", "Montant_prevu": 2100, "Montant_engage": 2100, "Montant_paye": 2100, "Date": "J-300" },
+      { "id": 16, "Budget": 5, "Libelle": "Rédaction", "Nature": "Dépense", "Categorie": "Prestations", "Montant_prevu": 3600, "Montant_engage": 3600, "Montant_paye": 3600, "Date": "J-330" }
+    ]
+  }
+}

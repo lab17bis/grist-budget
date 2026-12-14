@@ -1,0 +1,218 @@
+/*
+ * grist-budget – calculs, schéma des tables et règles d'accès (sans interface).
+ * Chargé par la page du widget (window.BudgetCalcul) et par les tests (Node : require).
+ *
+ * Les mêmes calculs existent deux fois, et doivent rester identiques :
+ *   - ici, en JavaScript, pour l'équipe du budget, qui lit les lignes ;
+ *   - dans les formules Grist (Python) des colonnes calculées de la table Budgets, seules lues par une page publique,
+ *     qui ne voit jamais les lignes.
+ */
+(function (global) {
+  'use strict';
+
+  var NATURES = ['Dépense', 'Recette'];
+  var COMMUNICATION = ['Non communiqué', 'Montant global', 'Montant et répartition'];
+  var CATEGORIES = ['Prestations', 'Matériel', 'Fonctionnement', 'Déplacements', 'Communication', 'Personnel', 'Investissement', 'Autre'];
+  var DEFAUTS = { categories: CATEGORIES, seuil: 90, devise: 'EUR' };
+  var NOM_COLONNE_CONFIG = 'Config_budget';
+
+  function nombre(v) { var n = typeof v === 'number' ? v : parseFloat(v); return isFinite(n) ? n : 0; }
+  function arrondi(n) { return Math.round(n * 100) / 100; }
+  function estRecette(l) { return l.Nature === 'Recette'; }
+  function active(l) { return !l.Annule; }
+  function communique(b) { return b && (b.Communication === COMMUNICATION[1] || b.Communication === COMMUNICATION[2]); }
+
+  // Totaux d'un budget à partir de ses lignes (dépenses et recettes non annulées).
+  function totaux(budget, lignes) {
+    var d = (lignes || []).filter(active).filter(function (l) { return !estRecette(l); });
+    var r = (lignes || []).filter(active).filter(estRecette);
+    function somme(l, c) { return arrondi(l.reduce(function (s, x) { return s + nombre(x[c]); }, 0)); }
+    var alloue = nombre(budget && budget.Montant_alloue);
+    var t = {
+      alloue: alloue, prevu: somme(d, 'Montant_prevu'), engage: somme(d, 'Montant_engage'), paye: somme(d, 'Montant_paye'),
+      recettesPrevues: somme(r, 'Montant_prevu'), recettesEncaissees: somme(r, 'Montant_paye')
+    };
+    t.reste = arrondi(alloue - t.engage);
+    t.taux = alloue > 0 ? t.paye / alloue : null;
+    t.tauxEngage = alloue > 0 ? t.engage / alloue : null;
+    // Alertes : le prévu ou l'engagé dépassent l'enveloppe.
+    t.depassePrevu = alloue > 0 && t.prevu > alloue;
+    t.depasseEngage = alloue > 0 && t.engage > alloue;
+    return t;
+  }
+
+  // Répartition des dépenses par catégorie, dans l'ordre des catégories réglées puis des autres.
+  function repartition(lignes, categories) {
+    var r = {};
+    (lignes || []).filter(active).filter(function (l) { return !estRecette(l); }).forEach(function (l) {
+      var c = l.Categorie || 'Autre';
+      r[c] = r[c] || { prevu: 0, engage: 0, paye: 0 };
+      r[c].prevu += nombre(l.Montant_prevu); r[c].engage += nombre(l.Montant_engage); r[c].paye += nombre(l.Montant_paye);
+    });
+    var ordre = (categories || []).filter(function (c) { return r[c]; });
+    Object.keys(r).forEach(function (c) { if (ordre.indexOf(c) < 0) ordre.push(c); });
+    return ordre.map(function (c) { return { categorie: c, prevu: arrondi(r[c].prevu), engage: arrondi(r[c].engage), paye: arrondi(r[c].paye) }; });
+  }
+
+  // Ce qu'une page publique montre d'un budget. Avec les lignes (équipe du budget) : calculé ici ;
+  // sans elles (page publique) : lu dans les colonnes Public_* calculées par Grist. Même résultat.
+  function communication(budget, lignes) {
+    if (!communique(budget)) return null;
+    var c = { intitule: budget.Intitule || '', projet: budget.Projet_nom || '', exercice: budget.Exercice || '', message: budget.Message_public || '' };
+    if (lignes) {
+      var t = totaux(budget, lignes);
+      c.montant = t.alloue; c.realise = t.paye;
+      c.repartition = budget.Communication === COMMUNICATION[2]
+        ? repartition(lignes).map(function (x) { return { categorie: x.categorie, montant: x.prevu }; }).filter(function (x) { return x.montant; }) : null;
+    } else {
+      c.montant = budget.Public_montant == null ? null : nombre(budget.Public_montant);
+      c.realise = budget.Public_realise == null ? null : nombre(budget.Public_realise);
+      var rep = null;
+      try { rep = budget.Public_repartition ? JSON.parse(budget.Public_repartition) : null; } catch (e) { rep = null; }
+      c.repartition = rep ? Object.keys(rep).map(function (k) { return { categorie: k, montant: nombre(rep[k]) }; }).filter(function (x) { return x.montant; }) : null;
+    }
+    c.taux = c.montant > 0 && c.realise != null ? c.realise / c.montant : null;
+    return c;
+  }
+
+  // Adresses de courriel écrites librement (une par ligne, ou séparées par des virgules).
+  function adresses(texte) {
+    var m = String(texte || '').match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || [];
+    return m.map(function (x) { return x.toLowerCase(); }).filter(function (x, i, l) { return l.indexOf(x) === i; });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Formules Grist (Python)
+  // ---------------------------------------------------------------------------
+
+  function q(s) { return '"' + s + '"'; }
+  var LIGNES = 'Budget_lignes.lookupRecords(Budget=$id)';
+  function somme(col, recette) {
+    return 'round(sum(l.' + col + ' or 0 for l in ' + LIGNES + ' if ' + (recette ? 'l.Nature == "Recette"' : 'l.Nature != "Recette"') + ' and not l.Annule), 2)';
+  }
+  var COMMUNIQUE = '$Communication in (' + q(COMMUNICATION[1]) + ', ' + q(COMMUNICATION[2]) + ')';
+
+  // Équipe du budget : gestionnaires écrits dans la fiche, personne qui l'a créé, porteurs et rôle Administration
+  // du projet rattaché (grist-projet), responsables du volet rattaché. Les règles d'accès s'appuient sur cette liste.
+  function formuleAcces(avecProjet, avecVolet) {
+    var f = 'import re\n' +
+      'e = set(x.lower() for x in re.findall(r"[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+", $Gestionnaires or ""))\n' +
+      'if $Cree_par:\n  e.add($Cree_par.lower())\n';
+    if (avecProjet) {
+      f += 'p = $Projet\nif p:\n  for c in ("Acces", "Admins"):\n    if hasattr(p, c):\n      e.update(x.lower() for x in (getattr(p, c) or []) if x)\n';
+    }
+    if (avecVolet) {
+      f += 'v = $Volet\nif v and hasattr(v, "Contributeurs"):\n  e.update(x.lower() for x in (v.Contributeurs or []) if x)\n';
+    }
+    return f + 'return sorted(e)';
+  }
+  // Variantes de la formule d'accès posées par cet outil : reconnues pour être mises à jour quand un projet ou un volet apparaît.
+  function formulesAccesConnues() {
+    return [formuleAcces(false, false), formuleAcces(true, false), formuleAcces(false, true), formuleAcces(true, true)];
+  }
+  // Nom du projet rattaché, sauf s'il est restreint (grist-projet) : une page publique ne doit pas le révéler.
+  var FORMULE_PROJET_NOM = 'p = $Projet\nif not p:\n  return ""\nif getattr(p, "Visibilite", "") == "Restreint":\n  return ""\nreturn getattr(p, "Titre", "") or ""';
+  var FORMULE_REPARTITION = 'import json\nif $Communication != ' + q(COMMUNICATION[2]) + ':\n  return None\nr = {}\n' +
+    'for l in ' + LIGNES + ':\n  if l.Nature == "Recette" or l.Annule:\n    continue\n  c = l.Categorie or "Autre"\n  r[c] = round(r.get(c, 0) + (l.Montant_prevu or 0), 2)\n' +
+    'return json.dumps(r, ensure_ascii=False)';
+  // Payé (ou encaissé) en partie : moins que l'engagé, ou que le prévu s'il n'y a pas d'engagé.
+  var FORMULE_ETAT = 'r = $Nature == "Recette"\nif $Annule:\n  return "Annulé"\nif $Montant_paye:\n' +
+    '  if $Montant_paye < ($Montant_engage or $Montant_prevu or 0):\n    return "Encaissé en partie" if r else "Payé en partie"\n  return "Encaissé" if r else "Payé"\n' +
+    'if $Montant_engage:\n  return "Acquis" if r else "Engagé"\nreturn "Attendu" if r else "Prévu"';
+  function etat(l) {
+    var r = l.Nature === 'Recette', p = nombre(l.Montant_paye), e = nombre(l.Montant_engage), v = nombre(l.Montant_prevu);
+    if (l.Annule) return 'Annulé';
+    if (p) return p < (e || v || 0) ? (r ? 'Encaissé en partie' : 'Payé en partie') : (r ? 'Encaissé' : 'Payé');
+    if (e) return r ? 'Acquis' : 'Engagé';
+    return r ? 'Attendu' : 'Prévu';
+  }
+
+  function choix(l) { return { type: 'Choice', widgetOptions: JSON.stringify({ choices: l }) }; }
+  var EUROS = { type: 'Numeric', widgetOptions: JSON.stringify({ numMode: 'currency', currency: 'EUR', decimals: 2 }) };
+  function formule(type, f, opt) { return Object.assign({ type: type, isFormula: true, formula: f }, opt || {}); }
+
+  // Schéma : [colonne, définition]. Les colonnes de saisie d'abord (créées avec la table), puis les colonnes calculées.
+  // Projet et Volet n'existent que si le document a les tables Projets et Volets (grist-projet).
+  function schema(o) {
+    o = o || {};
+    var cats = (o.categories && o.categories.length) ? o.categories : CATEGORIES;
+    var budgets = [['Intitule', { type: 'Text', label: 'Intitulé' }]];
+    if (o.projet) budgets.push(['Projet', { type: 'Ref:Projets' }]);
+    if (o.volet) budgets.push(['Volet', { type: 'Ref:Volets' }]);
+    budgets = budgets.concat([
+      ['Exercice', { type: 'Int' }], ['Montant_alloue', Object.assign({ label: 'Montant alloué' }, EUROS)],
+      ['Gestionnaires', { type: 'Text', description: 'Adresses de courriel des personnes qui gèrent ce budget, une par ligne.' }],
+      ['Communication', choix(COMMUNICATION)], ['Message_public', { type: 'Text', label: 'Message public' }], ['Notes', { type: 'Text' }],
+      ['Cree_par', { type: 'Text', formula: 'user.Email', label: 'Créé par' }]]);
+    var lignes = [['Budget', { type: 'Ref:Budgets' }], ['Libelle', { type: 'Text', label: 'Libellé' }], ['Nature', choix(NATURES)], ['Categorie', Object.assign(choix(cats), { label: 'Catégorie' })],
+      ['Montant_prevu', Object.assign({ label: 'Prévu' }, EUROS)], ['Montant_engage', Object.assign({ label: 'Engagé' }, EUROS)], ['Montant_paye', Object.assign({ label: 'Payé' }, EUROS)],
+      ['Date', { type: 'Date' }], ['Tiers', { type: 'Text', description: 'Fournisseur, prestataire ou financeur.' }], ['Reference', { type: 'Text', label: 'Référence', description: 'Devis, bon de commande, convention, facture.' }],
+      ['Annule', { type: 'Bool', label: 'Annulé' }], ['Notes', { type: 'Text' }], ['Cree_par', { type: 'Text', formula: 'user.Email', label: 'Créé par' }]];
+    var calculsBudgets = [];
+    if (o.projet) calculsBudgets.push(['Projet_nom', formule('Text', FORMULE_PROJET_NOM, { label: 'Projet (nom public)' })]);
+    calculsBudgets = calculsBudgets.concat([
+      ['Prevu', formule('Numeric', somme('Montant_prevu'), Object.assign({ label: 'Prévu (calculé)' }, { widgetOptions: EUROS.widgetOptions }))],
+      ['Engage', formule('Numeric', somme('Montant_engage'), { label: 'Engagé (calculé)', widgetOptions: EUROS.widgetOptions })],
+      ['Paye', formule('Numeric', somme('Montant_paye'), { label: 'Payé (calculé)', widgetOptions: EUROS.widgetOptions })],
+      ['Recettes_prevues', formule('Numeric', somme('Montant_prevu', true), { label: 'Recettes attendues (calculé)', widgetOptions: EUROS.widgetOptions })],
+      ['Recettes_encaissees', formule('Numeric', somme('Montant_paye', true), { label: 'Recettes encaissées (calculé)', widgetOptions: EUROS.widgetOptions })],
+      ['Reste', formule('Numeric', '($Montant_alloue or 0) - $Engage', { label: 'Reste à engager (calculé)', widgetOptions: EUROS.widgetOptions })],
+      ['Acces', formule('ChoiceList', formuleAcces(!!o.projet, !!o.volet), { label: 'Équipe du budget (calculé)' })],
+      ['Public_montant', formule('Numeric', 'return $Montant_alloue if ' + COMMUNIQUE + ' else None', { label: 'Public : montant', widgetOptions: EUROS.widgetOptions })],
+      ['Public_realise', formule('Numeric', 'return $Paye if ' + COMMUNIQUE + ' else None', { label: 'Public : réalisé', widgetOptions: EUROS.widgetOptions })],
+      ['Public_repartition', formule('Text', FORMULE_REPARTITION, { label: 'Public : répartition' })]]);
+    var calculsLignes = [['Etat', formule('Text', FORMULE_ETAT, { label: 'État (calculé)' })],
+      ['Acces', formule('ChoiceList', 'list($Budget.Acces) if $Budget else []', { label: 'Équipe du budget (calculé)' })]];
+    // Identifiant détaché du libellé : renommer une colonne dans Grist ne casse pas le widget.
+    [budgets, lignes, calculsBudgets, calculsLignes].forEach(function (l) { l.forEach(function (c) { if (c[1].label) c[1].untieColIdFromLabel = true; }); });
+    return { Budgets: budgets, Budget_lignes: lignes, calculs: { Budgets: calculsBudgets, Budget_lignes: calculsLignes } };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Règles d'accès proposées (format de commun/donnees.js)
+  // ---------------------------------------------------------------------------
+
+  // Colonnes de Budgets lisibles par tous ceux qui lisent la ligne (dont une page publique si le budget est communiqué).
+  var COLONNES_PUBLIQUES = ['Intitule', 'Projet', 'Volet', 'Projet_nom', 'Exercice', 'Communication', 'Message_public', 'Public_montant', 'Public_realise', 'Public_repartition', NOM_COLONNE_CONFIG];
+  function colonnesSensibles(colonnesBudgets) {
+    return (colonnesBudgets || []).filter(function (c) { return COLONNES_PUBLIQUES.indexOf(c) < 0 && c !== 'id' && c !== 'manualSort' && !/^gristHelper_/.test(c); });
+  }
+  var MEMOS = {
+    lignes: 'Le détail d\'un budget n\'est visible que par son équipe',
+    ecrireLigne: 'On n\'écrit que dans un budget dont on fait partie de l\'équipe',
+    montants: 'Les montants détaillés sont réservés à l\'équipe du budget',
+    cache: 'Ce budget n\'est pas communiqué',
+    modifier: 'Seule l\'équipe d\'un budget le modifie',
+    garder: 'La personne qui enregistre un budget doit faire partie de son équipe'
+  };
+  function regles(colonnesBudgets) {
+    var NP = 'user.Access != OWNER';
+    function membre(x) { return '(user.Email and user.Email.lower() in ' + x + '.Acces)'; }
+    var sensibles = colonnesSensibles(colonnesBudgets);
+    var r = [
+      { table: 'Budget_lignes', cols: '*', formule: NP + ' and not ' + membre('rec'), droits: '-RUD', memo: MEMOS.lignes,
+        effet: 'le détail des dépenses et des recettes n\'est lu, modifié ou retiré que par l\'équipe du budget (gestionnaires, personne qui l\'a créé, porteurs et rôle Administration du projet rattaché, responsables du volet) et par les propriétaires du document ; jamais par une page publique' },
+      { table: 'Budget_lignes', cols: '*', formule: NP + ' and not ' + membre('newRec'), droits: '-CU', memo: MEMOS.ecrireLigne,
+        effet: 'personne n\'ajoute une ligne à un budget dont il ne fait pas partie de l\'équipe' }];
+    if (sensibles.length) {
+      r.push({ table: 'Budgets', cols: sensibles.join(','), formule: NP + ' and not ' + membre('rec'), droits: '-R', memo: MEMOS.montants,
+        effet: 'hors de l\'équipe, les montants, l\'équipe, les notes et l\'auteur d\'un budget sont masqués (colonnes ' + sensibles.join(', ') + ')' });
+    }
+    r.push({ table: 'Budgets', cols: '*', formule: NP + ' and not ' + membre('rec') + ' and rec.Communication not in ("' + COMMUNICATION[1] + '", "' + COMMUNICATION[2] + '")', droits: '-R', memo: MEMOS.cache,
+      effet: 'hors de l\'équipe, un budget n\'apparaît que s\'il est communiqué, et seulement par ses colonnes publiques' });
+    r.push({ table: 'Budgets', cols: '*', formule: NP + ' and not ' + membre('rec'), droits: '-UD', memo: MEMOS.modifier,
+      effet: 'seule l\'équipe d\'un budget le modifie ou le retire' });
+    r.push({ table: 'Budgets', cols: '*', formule: NP + ' and not ' + membre('newRec'), droits: '-CU', memo: MEMOS.garder,
+      effet: 'la personne qui crée ou modifie un budget en fait toujours partie (elle y est inscrite d\'office à la création)' });
+    return r;
+  }
+
+  var api = {
+    NATURES: NATURES, COMMUNICATION: COMMUNICATION, CATEGORIES: CATEGORIES, DEFAUTS: DEFAUTS, NOM_COLONNE_CONFIG: NOM_COLONNE_CONFIG,
+    COLONNES_PUBLIQUES: COLONNES_PUBLIQUES, MEMOS: MEMOS,
+    nombre: nombre, etat: etat, totaux: totaux, repartition: repartition, communication: communication, communique: communique, adresses: adresses,
+    schema: schema, formuleAcces: formuleAcces, formulesAccesConnues: formulesAccesConnues, colonnesSensibles: colonnesSensibles, regles: regles
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.BudgetCalcul = api;
+})(typeof window !== 'undefined' ? window : globalThis);

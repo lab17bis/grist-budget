@@ -1,0 +1,11 @@
+# Journal des modifications
+
+## 2026-12-14 (première version)
+
+- Suivi budgétaire au DSFR : enveloppes (table `Budgets`) et dépenses et recettes (table `Budget_lignes`) en trois étapes, prévu, engagé et payé.
+- Liste des budgets avec totaux, filtres par exercice et par projet, recherche, jauge de consommation et alertes de dépassement.
+- Fiche d'un budget : chiffres clés, répartition par catégorie, lignes à ajouter, modifier, annuler ou supprimer, ce que voit le public.
+- Communication à trois niveaux (non communiqué, montant global, montant et répartition), vue Communication et page publique qui ne lit jamais les lignes.
+- Rattachement aux projets et aux volets de grist-projet : leurs porteurs et responsables font partie de l'équipe du budget.
+- Règles d'accès proposées dans Réglages › Données : détail réservé à l'équipe de chaque budget ; alerte aux propriétaires tant qu'elles ne sont pas installées ; vérification sans compte de la page publique.
+- Installation sans casse : tables existantes gardées et complétées, colonnes manquantes signalées, formule d'équipe complétée quand grist-projet arrive ensuite.

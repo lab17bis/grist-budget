@@ -1,0 +1,83 @@
+/* Mise en page propre à grist-budget. Les composants viennent du DSFR. */
+body { background: var(--background-alt-grey); color: var(--text-default-grey); min-height: 100vh; display: flex; flex-direction: column; }
+.bg-marge { padding-left: 1.5rem; padding-right: 1.5rem; }
+#bg-app { flex: 1; padding-top: 1rem; padding-bottom: 2rem; max-width: 78rem; width: 100%; margin: 0 auto; }
+#bg-app:focus { outline: none; }
+.bg-evitement { position: absolute; left: -999px; }
+.bg-evitement:focus { left: 1rem; top: .5rem; z-index: 10; background: var(--background-default-grey); }
+.bg-alerte { margin-bottom: 1rem; }
+.bg-titre-ligne { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem 1rem; }
+.bg-titre-ligne .fr-btns-group { margin: 0; }
+.bg-gris { color: var(--text-mention-grey); }
+.bg-vide { color: var(--text-mention-grey); font-size: .875rem; }
+.bg-pre { white-space: pre-line; }
+.bg-num, .fr-table .bg-num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bg-deux, .bg-trois { display: grid; gap: 0 1rem; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); }
+.bg-trois { grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); }
+.bg-deux > *, .bg-trois > * { min-width: 0; }
+
+/* Navigation entre les vues */
+.bg-nav { margin-bottom: 1.5rem; box-shadow: inset 0 -1px 0 var(--border-default-grey); }
+.bg-nav__liste { display: flex; gap: .25rem; list-style: none; margin: 0; padding: 0; }
+.bg-nav__liste li { padding: 0; }
+.bg-nav__lien { background: none; border: 0; padding: .75rem 1rem; font-weight: 500; color: var(--text-mention-grey); cursor: pointer; }
+.bg-nav__lien:hover { background: var(--background-default-grey-hover); }
+.bg-nav__lien--actif { color: var(--text-active-blue-france); box-shadow: inset 0 -2px 0 var(--border-active-blue-france); }
+
+/* Filtres */
+.bg-filtres { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: 0 1rem; margin: 1rem 0; }
+.bg-filtres > * { margin-bottom: 1rem; }
+.bg-filtre-lignes { max-width: 20rem; }
+
+/* Chiffres clés : la couleur double toujours un texte */
+.bg-chiffres { display: flex; flex-wrap: wrap; gap: 1rem; list-style: none; margin: 0 0 1rem; padding: 0; }
+.bg-chiffre { flex: 1 1 9rem; padding: .75rem 1rem; border-left: 6px solid var(--border-default-blue-france); background: var(--background-default-grey); }
+.bg-chiffre--orange { border-left-color: var(--border-plain-warning); }
+.bg-chiffre--rouge { border-left-color: var(--border-plain-error); }
+.bg-chiffre__n { display: block; font-size: 1.5rem; font-weight: 700; line-height: 1.2; color: var(--text-title-grey); font-variant-numeric: tabular-nums; }
+.bg-chiffre__lib { font-size: .875rem; }
+
+/* Jauge : engagé (clair) puis payé (plein) */
+.bg-jauge { position: relative; height: .75rem; background: var(--background-contrast-grey); border-radius: .375rem; overflow: hidden; min-width: 6rem; }
+.bg-jauge span { position: absolute; left: 0; top: 0; bottom: 0; }
+.bg-jauge__engage { background: var(--background-action-low-blue-france); }
+.bg-jauge__paye { background: var(--background-action-high-blue-france); }
+.bg-jauge__texte { margin: .25rem 0 0; }
+.bg-cellule-jauge { min-width: 10rem; }
+
+/* Tableaux */
+.bg-table { margin-bottom: 1rem; }
+.bg-table table { width: 100%; }
+.bg-lien { background: none; border: 0; padding: 0; color: var(--text-action-high-blue-france); font-weight: 700; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; text-align: left; }
+.bg-annule td { color: var(--text-mention-grey); text-decoration: line-through; }
+.bg-annule td.bg-outils { text-decoration: none; }
+.bg-outils { white-space: nowrap; }
+
+/* Blocs, formulaires */
+.bg-bloc { background: var(--background-default-grey); border: 1px solid var(--border-default-grey); padding: 1rem 1.25rem; margin: 1.5rem 0; }
+.bg-formulaire { background: var(--background-default-grey); border: 1px solid var(--border-default-grey); border-top: 4px solid var(--border-plain-blue-france); padding: 1rem 1.25rem; margin: 1rem 0 1.5rem; }
+.bg-actions { margin: 0; flex: 0 0 auto; }
+.bg-actions .fr-btn { white-space: nowrap; }
+
+/* Répartition */
+.bg-barres { list-style: none; margin: 0 0 1rem; padding: 0; }
+.bg-barres li { display: grid; grid-template-columns: minmax(7rem, 14rem) 1fr auto; gap: .75rem; align-items: center; padding: .25rem 0; }
+.bg-barres__piste { height: .75rem; background: var(--background-contrast-grey); border-radius: .375rem; overflow: hidden; }
+.bg-barres__piste span { display: block; height: 100%; background: var(--background-action-high-blue-france); }
+.bg-barres__val { font-variant-numeric: tabular-nums; font-size: .875rem; white-space: nowrap; }
+
+/* Communication */
+.bg-total { font-size: 2rem; font-weight: 700; color: var(--text-title-grey); }
+.bg-cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr)); gap: 1.5rem; }
+.bg-carte { background: var(--background-default-grey); border: 1px solid var(--border-default-grey); border-bottom: 4px solid var(--border-plain-blue-france); padding: 1.25rem 1.5rem; }
+.bg-carte__titre { margin-bottom: .25rem; }
+.bg-carte__montant { font-size: 1.75rem; font-weight: 700; color: var(--text-title-grey); margin: .5rem 0; }
+.bg-carte__message { margin-top: 1rem; font-style: italic; }
+.bg-carte .bg-barres li { grid-template-columns: 1fr auto; grid-template-areas: "lib val" "piste piste"; gap: .25rem .75rem; }
+.bg-carte .bg-barres__lib { grid-area: lib; }
+.bg-carte .bg-barres__val { grid-area: val; }
+.bg-carte .bg-barres__piste { grid-area: piste; }
+
+/* Page publique : jamais de commande d'écriture */
+.gp-public .gp-ecriture { display: none !important; }
+@media (max-width: 48em) { .bg-barres li { grid-template-columns: 1fr; gap: .25rem; } }

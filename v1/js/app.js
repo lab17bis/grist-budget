@@ -1,0 +1,838 @@
+/*
+ * grist-budget – suivi budgétaire d'un projet ou d'une action, widget-outil Grist au DSFR.
+ *
+ * Tables créées par l'outil :
+ *   - Budgets : une enveloppe (intitulé, exercice, montant alloué, équipe, niveau de communication), rattachée
+ *     s'ils existent à un projet (table Projets) et à un volet (table Volets) de grist-projet ;
+ *   - Budget_lignes : les dépenses et recettes d'un budget, avec trois étapes (prévu, engagé, payé).
+ * Trois vues : la liste des budgets, la fiche d'un budget (pour son équipe) et la communication (ce que voit le public :
+ * montant, réalisé, répartition par catégorie si le budget le permet, jamais le détail des lignes).
+ * Les règles d'accès proposées (Réglages › Données) réservent le détail à l'équipe du budget.
+ *
+ * Hors de Grist (page ouverte directement), il charge des données fictives.
+ */
+(function () {
+  'use strict';
+
+  var K = window.BudgetCalcul;
+  var NOM_COLONNE_CONFIG = K.NOM_COLONNE_CONFIG;
+  var PUBLIC = !!(window.GristPublic && window.GristPublic.actif);
+  var DEMO = window.self === window.top && !PUBLIC;
+  var C = {};
+  var reglages = {};
+  var meta = { tables: [], colonnes: [], colConfig: false, memosACL: null };
+  var data = { Budgets: [], Budget_lignes: [], Projets: [], Volets: [] };
+  var etat = { vue: 'liste', budget: null, filtres: { exercice: '', projet: '', recherche: '' }, edition: null, ligne: null, confirmer: null, alerte: null, aclLisible: false, filtreLignes: '' };
+  var app = document.getElementById('bg-app');
+
+  // ---------------------------------------------------------------------------
+  // Outils
+  // ---------------------------------------------------------------------------
+
+  function esc(v) { return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function num(v) { var n = parseInt(v, 10); return isNaN(n) ? 0 : n; }
+  function enLignes(cols) { var ids = cols.id || [], k = Object.keys(cols); return ids.map(function (_, i) { var o = {}; k.forEach(function (c) { o[c] = cols[c][i]; }); return o; }); }
+  function liste(v) { return Array.isArray(v) ? (v[0] === 'L' ? v.slice(1) : v) : []; }
+  function censure(v) { return Array.isArray(v) && v[0] === 'C'; }
+  function badge(t, c) { return t ? '<span class="fr-badge fr-badge--sm fr-badge--no-icon' + (c ? ' fr-badge--' + c : '') + '">' + esc(t) + '</span>' : ''; }
+  function anneeCourante() { return new Date().getFullYear(); }
+  function aujourdhui() { var d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 1000; }
+  function dateTexte(sec) { return sec ? new Date(sec * 1000).toLocaleDateString('fr-FR', { timeZone: 'UTC' }) : ''; }
+  function dateSaisie(sec) { return sec ? new Date(sec * 1000).toISOString().slice(0, 10) : ''; }
+  function saisieVersDate(t) { var p = String(t || '').split('-'); return p.length === 3 ? Date.UTC(+p[0], +p[1] - 1, +p[2]) / 1000 : null; }
+  // « 1 200,50 », « 1200.5 » ou « 1 200 € » : nombre, ou null si vide.
+  function montantSaisi(t) {
+    var s = String(t == null ? '' : t).replace(/[\s  €]/g, '').replace(',', '.');
+    if (!s) return null;
+    var n = parseFloat(s);
+    return isFinite(n) ? Math.round(n * 100) / 100 : null;
+  }
+  function euros(n) {
+    if (n === null || n === undefined || !isFinite(n)) return '—';
+    var entier = Math.round(n) === n;
+    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: C.devise || 'EUR', minimumFractionDigits: entier ? 0 : 2, maximumFractionDigits: 2 }).format(n);
+  }
+  function pct(x) { return x === null || x === undefined || !isFinite(x) ? '—' : Math.round(x * 100) + ' %'; }
+
+  function aTable(t) { return meta.tables.some(function (x) { return x.tableId === t; }); }
+  function colonnesDe(t) {
+    var tb = meta.tables.filter(function (x) { return x.tableId === t; })[0];
+    return tb ? meta.colonnes.filter(function (c) { return c.parentId === tb.id; }) : [];
+  }
+  function colonne(t, c) { return colonnesDe(t).filter(function (x) { return x.colId === c; })[0] || null; }
+  function aColonne(t, c) { return !!colonne(t, c); }
+  function avecProjet() { return DEMO || aTable('Projets'); }
+  function avecVolet() { return DEMO || aTable('Volets'); }
+
+  // ---------------------------------------------------------------------------
+  // Réglages
+  // ---------------------------------------------------------------------------
+
+  function appliquerReglages(r) {
+    reglages = r || {};
+    C = Object.assign({}, K.DEFAUTS, reglages);
+    if (!Array.isArray(C.categories) || !C.categories.length) C.categories = K.DEFAUTS.categories.slice();
+    C.seuil = num(C.seuil) || K.DEFAUTS.seuil;
+    var page = Object.assign({ marque: '', titre: 'Budgets', pied: { accessibilite: '' } }, reglages.page || {});
+    if (window.PageDSFR) {
+      var cible = window.PageDSFR.appliquer(page, { entete: document.getElementById('entete'), pied: document.getElementById('pied'), accueil: '#' });
+      cible.entete.id = 'entete'; cible.pied.id = 'pied';
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Chargement
+  // ---------------------------------------------------------------------------
+
+  function relatives(o) {
+    var auj = aujourdhui();
+    Object.keys(o).forEach(function (k) {
+      if (typeof o[k] === 'string' && /^J[+-]\d+$/.test(o[k])) o[k] = auj + 86400 * (+o[k].slice(1));
+      else if (o[k] === 'A0') o[k] = anneeCourante();
+      else if (typeof o[k] === 'string' && /^A[+-]\d+$/.test(o[k])) o[k] = anneeCourante() + (+o[k].slice(1));
+    });
+    return o;
+  }
+  function chargerDemo() {
+    return fetch('exemples/demo.json').then(function (r) { return r.json(); }).then(function (j) {
+      meta.tables = []; meta.colonnes = [];
+      Object.keys(j.tables).forEach(function (t, i) {
+        meta.tables.push({ id: i + 1, tableId: t });
+        data[t] = j.tables[t].map(function (l) { return relatives(Object.assign({}, l)); });
+      });
+      // Démonstration : la personne fait partie de l'équipe de tous les budgets ; noms de projets calculés comme dans Grist.
+      data.Budgets.forEach(function (b) {
+        b.Acces = ['L', 'vous@exemple.fr'];
+        var p = projet(b.Projet); b.Projet_nom = p && p.Visibilite !== 'Restreint' ? p.Titre : '';
+      });
+      meta.colConfig = true;
+      appliquerReglages({ page: { titre: 'Budgets', sousTitre: 'Démonstration' } });
+    });
+  }
+
+  function chargerGrist() {
+    return Promise.all([grist.docApi.fetchTable('_grist_Tables'), grist.docApi.fetchTable('_grist_Tables_column'),
+      PUBLIC ? Promise.resolve({ id: [] }) : grist.docApi.fetchTable('_grist_ACLResources').catch(function () { return { id: [] }; }),
+      PUBLIC ? Promise.resolve(null) : grist.docApi.fetchTable('_grist_ACLRules').catch(function () { return null; })]).then(function (m) {
+      meta.tables = enLignes(m[0]).filter(function (t) { return !/^_grist/.test(t.tableId); });
+      meta.colonnes = enLignes(m[1]);
+      // Grist ne transmet les règles d'accès qu'aux personnes qui ont tous les droits (propriétaires).
+      etat.aclLisible = (m[2].id || []).length > 0;
+      meta.memosACL = m[3] ? enLignes(m[3]).map(function (r) { return r.memo || ''; }) : null;
+      var c = colonne('Budgets', NOM_COLONNE_CONFIG);
+      meta.colConfig = !!c;
+      var r = {};
+      try { r = c && c.description ? JSON.parse(c.description) : {}; } catch (e) { r = {}; }
+      appliquerReglages(r);
+      // Page publique : seule la table Budgets est lue (ses colonnes publiques). Jamais les lignes.
+      var tables = PUBLIC ? ['Budgets'] : ['Budgets', 'Budget_lignes', 'Projets', 'Volets'];
+      return Promise.all(tables.map(function (t) {
+        if (!aTable(t)) { data[t] = []; return null; }
+        return grist.docApi.fetchTable(t).then(function (x) { data[t] = enLignes(x); }).catch(function () { data[t] = []; });
+      }));
+    });
+  }
+  function charger() { return DEMO ? chargerDemo() : chargerGrist(); }
+
+  // ---------------------------------------------------------------------------
+  // Données
+  // ---------------------------------------------------------------------------
+
+  function projet(id) { return (data.Projets || []).filter(function (p) { return p.id === num(id); })[0] || null; }
+  function volet(id) { return (data.Volets || []).filter(function (v) { return v.id === num(id); })[0] || null; }
+  function budget(id) { return (data.Budgets || []).filter(function (b) { return b.id === num(id); })[0] || null; }
+  function lignesDu(b) { return (data.Budget_lignes || []).filter(function (l) { return num(l.Budget) === b.id; }); }
+  function nomProjet(b) { var p = projet(b.Projet); return p ? (p.Titre || 'Projet sans titre') : (b.Projet_nom || ''); }
+  function nomVolet(b) { var v = volet(b.Volet); return v ? (v.Nom || '') : ''; }
+  // Membre de l'équipe du budget : sa liste d'équipe est lisible. Quand les règles sont posées, elle n'arrive en clair
+  // qu'aux membres et aux propriétaires ; sans règles, tout le monde lit tout et Grist reste seul juge des écritures.
+  function membre(b) { return DEMO || (!PUBLIC && !!b && !censure(b.Acces) && !censure(b.Montant_alloue)); }
+  function reglesPosees() {
+    if (DEMO) return true;
+    if (!meta.memosACL) return null; // inconnu (personne qui n'est pas propriétaire)
+    return meta.memosACL.indexOf(K.MEMOS.lignes) >= 0;
+  }
+  function exercices() {
+    var l = (data.Budgets || []).map(function (b) { return b.Exercice; }).filter(Boolean);
+    return l.filter(function (x, i) { return l.indexOf(x) === i; }).sort(function (a, b) { return b - a; });
+  }
+  function budgetsFiltres() {
+    var f = etat.filtres, q = f.recherche.trim().toLowerCase();
+    return (data.Budgets || []).filter(function (b) {
+      if (f.exercice && String(b.Exercice) !== String(f.exercice)) return false;
+      if (f.projet && String(num(b.Projet)) !== String(f.projet)) return false;
+      if (q && (String(b.Intitule || '') + ' ' + nomProjet(b) + ' ' + nomVolet(b)).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    }).sort(function (a, b) { return (num(b.Exercice) - num(a.Exercice)) || String(a.Intitule || '').localeCompare(String(b.Intitule || ''), 'fr'); });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Écritures
+  // ---------------------------------------------------------------------------
+
+  function ecrireDemo(actions) {
+    var ids = [];
+    actions.forEach(function (a) {
+      var t = a[1]; data[t] = data[t] || [];
+      if (a[0] === 'AddRecord') {
+        var id = data[t].reduce(function (m, l) { return Math.max(m, l.id); }, 0) + 1;
+        var l = Object.assign({ id: id }, a[3]);
+        if (t === 'Budgets') { l.Acces = ['L', 'vous@exemple.fr']; var p = projet(l.Projet); l.Projet_nom = p ? p.Titre : ''; }
+        data[t].push(l); ids.push(id);
+      } else if (a[0] === 'UpdateRecord') {
+        var x = data[t].filter(function (l) { return l.id === a[2]; })[0];
+        if (x) Object.assign(x, a[3]);
+        if (x && t === 'Budgets') { var pp = projet(x.Projet); x.Projet_nom = pp ? pp.Titre : ''; }
+        ids.push(null);
+      } else if (a[0] === 'RemoveRecord') {
+        data[t] = data[t].filter(function (l) { return l.id !== a[2]; }); ids.push(null);
+      } else if (a[0] === 'BulkRemoveRecord') {
+        data[t] = data[t].filter(function (l) { return a[2].indexOf(l.id) < 0; }); ids.push(null);
+      }
+    });
+    return Promise.resolve({ retValues: ids });
+  }
+  function ecrire(actions) { return DEMO ? ecrireDemo(actions) : grist.docApi.applyUserActions(actions); }
+  function messageRefus(err) {
+    var memos = ((err && err.details && err.details.memos) || []).map(function (m) { return typeof m === 'string' ? m : (m && m.text) || ''; })
+      .filter(function (m, i, l) { return m && l.indexOf(m) === i; });
+    var msg = String((err && err.message) || err);
+    if (memos.length) return 'Enregistrement refusé : ' + memos.join(' ');
+    if (/access rules/i.test(msg)) return 'Enregistrement refusé par les règles d\'accès du document : vous ne faites pas partie de l\'équipe de ce budget.';
+    return 'Enregistrement refusé par Grist. Vérifiez vos droits sur le document. (' + msg + ')';
+  }
+  function executer(actions, message, apres) {
+    return ecrire(actions).then(function (res) {
+      etat.alerte = message ? { type: 'success', texte: message } : null;
+      if (apres) apres(res);
+      return DEMO ? null : charger();
+    }).then(rendre).catch(function (err) {
+      etat.alerte = { type: 'error', texte: messageRefus(err) };
+      rendre();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rendu
+  // ---------------------------------------------------------------------------
+
+  function blocAlerte() {
+    return etat.alerte ? '<div class="fr-alert fr-alert--sm fr-alert--' + etat.alerte.type + ' bg-alerte" role="' + (etat.alerte.type === 'error' ? 'alert' : 'status') + '"><p>' + esc(etat.alerte.texte) + '</p></div>' : '';
+  }
+  // Propriétaire du document, règles non posées : tout le budget est lisible par toute personne qui a accès au document.
+  function blocReglesManquantes() {
+    if (DEMO || PUBLIC || reglesPosees() !== false) return '';
+    return '<div class="fr-alert fr-alert--warning fr-mb-3w"><h2 class="fr-alert__title">Le détail des budgets n\'est pas encore protégé</h2>' +
+      '<p>Toute personne qui a accès à ce document lit les montants et les lignes de tous les budgets, et un document partagé publiquement les montre à tout le monde. ' +
+      'Installez les règles d\'accès proposées : le détail sera réservé à l\'équipe de chaque budget, et seuls les budgets communiqués resteront visibles des autres, sans leurs lignes.</p>' +
+      '<button type="button" class="fr-btn fr-btn--sm" data-action="ouvrir-donnees">Installer les règles (Réglages › Données)</button></div>';
+  }
+  function chiffre(n, lib, mod) { return '<li class="bg-chiffre' + (mod ? ' bg-chiffre--' + mod : '') + '"><span class="bg-chiffre__n">' + esc(n) + '</span><span class="bg-chiffre__lib">' + esc(lib) + '</span></li>'; }
+  // Jauge : part engagée et part payée de l'enveloppe. Les valeurs sont toujours écrites en texte à côté.
+  function jauge(t) {
+    if (!(t.alloue > 0)) return '<p class="bg-gris fr-text--sm">Aucun montant alloué.</p>';
+    var e = Math.min(100, Math.round(100 * t.engage / t.alloue)), p = Math.min(100, Math.round(100 * t.paye / t.alloue));
+    return '<div class="bg-jauge" aria-hidden="true"><span class="bg-jauge__engage" style="width:' + e + '%"></span><span class="bg-jauge__paye" style="width:' + p + '%"></span></div>' +
+      '<p class="fr-text--xs bg-gris bg-jauge__texte">Payé ' + pct(t.taux) + ' · engagé ' + pct(t.tauxEngage) + ' de l\'enveloppe</p>';
+  }
+  function alertesBudget(t) {
+    var a = [];
+    if (t.depasseEngage) a.push(badge('Engagé au-delà de l\'enveloppe', 'error'));
+    else if (t.depassePrevu) a.push(badge('Prévu au-delà de l\'enveloppe', 'warning'));
+    else if (t.tauxEngage !== null && t.tauxEngage * 100 >= C.seuil) a.push(badge('Enveloppe engagée à ' + pct(t.tauxEngage), 'warning'));
+    return a.join(' ');
+  }
+  function badgeCommunication(b) {
+    if (b.Communication === K.COMMUNICATION[2]) return badge('Communiqué avec répartition', 'blue-ecume');
+    if (b.Communication === K.COMMUNICATION[1]) return badge('Montant communiqué', 'blue-ecume');
+    return badge('Non communiqué', '');
+  }
+
+  function navigation() {
+    if (PUBLIC) return '';
+    var o = [['liste', 'Budgets'], ['communication', 'Communication']];
+    return '<nav class="fr-tabs bg-nav" aria-label="Vues"><ul class="bg-nav__liste">' + o.map(function (x) {
+      var actif = etat.vue === x[0] || (x[0] === 'liste' && etat.vue === 'fiche');
+      return '<li><button type="button" class="bg-nav__lien' + (actif ? ' bg-nav__lien--actif' : '') + '" data-vue="' + x[0] + '"' + (actif ? ' aria-current="page"' : '') + '>' + x[1] + '</button></li>';
+    }).join('') + '</ul></nav>';
+  }
+
+  function rendre() {
+    monterCoque();
+    if (!DEMO && !PUBLIC && (!aTable('Budgets') || !aTable('Budget_lignes'))) { app.innerHTML = vueInstallation(); return; }
+    var h = navigation() + blocAlerte();
+    if (!PUBLIC) h += blocReglesManquantes() + blocColonnesManquantes();
+    if (PUBLIC || etat.vue === 'communication') h += vueCommunication();
+    else if (etat.vue === 'fiche' && budget(etat.budget)) h += vueFiche(budget(etat.budget));
+    else { etat.vue = 'liste'; h += vueListe(); }
+    app.innerHTML = h;
+    var f = app.querySelector('[data-focus]');
+    if (f) f.focus();
+  }
+
+  // --- Liste des budgets -------------------------------------------------------
+
+  function vueListe() {
+    var bs = budgetsFiltres(), lisibles = bs.filter(membre);
+    var tot = lisibles.reduce(function (s, b) { var t = K.totaux(b, lignesDu(b)); s.alloue += t.alloue; s.engage += t.engage; s.paye += t.paye; return s; }, { alloue: 0, engage: 0, paye: 0 });
+    var ex = exercices(), projets = (data.Projets || []).filter(function (p) { return (data.Budgets || []).some(function (b) { return num(b.Projet) === p.id; }); });
+    var h = '<div class="bg-titre-ligne"><h1 class="fr-h3">Budgets</h1>' +
+      '<button type="button" class="fr-btn fr-icon-add-line fr-btn--icon-left gp-ecriture" data-action="nouveau-budget">Nouveau budget</button></div>';
+    if (etat.edition === 'nouveau') h += formulaireBudget(null);
+    h += '<div class="bg-filtres">' +
+      '<div class="fr-input-group"><label class="fr-label" for="bg-recherche">Rechercher</label><input class="fr-input" id="bg-recherche" data-filtre="recherche" value="' + esc(etat.filtres.recherche) + '" placeholder="Intitulé, projet, volet"></div>' +
+      '<div class="fr-select-group"><label class="fr-label" for="bg-f-ex">Exercice</label><select class="fr-select" id="bg-f-ex" data-filtre="exercice"><option value="">Tous</option>' +
+        ex.map(function (x) { return '<option value="' + esc(x) + '"' + (String(x) === String(etat.filtres.exercice) ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
+      (projets.length ? '<div class="fr-select-group"><label class="fr-label" for="bg-f-pr">Projet</label><select class="fr-select" id="bg-f-pr" data-filtre="projet"><option value="">Tous</option>' +
+        projets.map(function (p) { return '<option value="' + p.id + '"' + (String(p.id) === String(etat.filtres.projet) ? ' selected' : '') + '>' + esc(p.Titre || 'Projet sans titre') + '</option>'; }).join('') + '</select></div>' : '') +
+      '</div>';
+    if (lisibles.length) {
+      h += '<ul class="bg-chiffres">' + chiffre(euros(tot.alloue), 'alloués') + chiffre(euros(tot.engage), 'engagés') + chiffre(euros(tot.paye), 'payés') +
+        chiffre(euros(Math.round((tot.alloue - tot.engage) * 100) / 100), 'restent à engager', tot.engage > tot.alloue ? 'rouge' : '') + '</ul>';
+      if (lisibles.length < bs.length) h += '<p class="fr-text--xs bg-gris">Totaux des ' + lisibles.length + ' budgets dont vous faites partie de l\'équipe. Les autres ne montrent que ce qu\'ils communiquent.</p>';
+    }
+    if (!bs.length) {
+      h += '<p class="bg-vide">' + ((data.Budgets || []).length ? 'Aucun budget ne correspond aux filtres.' : 'Aucun budget pour l\'instant. Créez le premier avec « Nouveau budget ».') + '</p>';
+      return h;
+    }
+    h += '<div class="fr-table fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Budgets</caption><thead><tr>' +
+      '<th scope="col">Budget</th><th scope="col">Exercice</th><th scope="col" class="bg-num">Alloué</th><th scope="col" class="bg-num">Engagé</th><th scope="col" class="bg-num">Payé</th><th scope="col">Consommation</th></tr></thead><tbody>';
+    bs.forEach(function (b) {
+      var rattache = [nomProjet(b), nomVolet(b)].filter(Boolean).join(' › ');
+      if (!membre(b)) {
+        var c = K.communication(b, null);
+        h += '<tr><td><button type="button" class="bg-lien" data-fiche="' + b.id + '">' + esc(b.Intitule || 'Budget sans intitulé') + '</button>' + (rattache ? '<br><span class="fr-text--xs bg-gris">' + esc(rattache) + '</span>' : '') +
+          '<br>' + badge('Informations publiques', '') + '</td><td>' + esc(b.Exercice || '') + '</td><td class="bg-num">' + (c ? euros(c.montant) : '—') + '</td><td class="bg-num">—</td><td class="bg-num">' + (c ? euros(c.realise) : '—') + '</td><td>' + (c ? pct(c.taux) + ' réalisé' : '') + '</td></tr>';
+        return;
+      }
+      var t = K.totaux(b, lignesDu(b));
+      h += '<tr><td><button type="button" class="bg-lien" data-fiche="' + b.id + '">' + esc(b.Intitule || 'Budget sans intitulé') + '</button>' + (rattache ? '<br><span class="fr-text--xs bg-gris">' + esc(rattache) + '</span>' : '') +
+        '<br>' + badgeCommunication(b) + ' ' + alertesBudget(t) + '</td><td>' + esc(b.Exercice || '') + '</td><td class="bg-num">' + euros(t.alloue) + '</td><td class="bg-num">' + euros(t.engage) + '</td><td class="bg-num">' + euros(t.paye) + '</td>' +
+        '<td class="bg-cellule-jauge">' + jauge(t) + '</td></tr>';
+    });
+    return h + '</tbody></table></div></div></div></div>';
+  }
+
+  // --- Formulaire d'un budget -----------------------------------------------------
+
+  function optionsVolets(idProjet, choisi) {
+    return '<option value="">Aucun</option>' + (data.Volets || []).filter(function (v) { return num(v.Projet) === num(idProjet); }).map(function (v) {
+      return '<option value="' + v.id + '"' + (num(choisi) === v.id ? ' selected' : '') + '>' + esc(v.Nom || 'Volet sans nom') + '</option>';
+    }).join('');
+  }
+  function formulaireBudget(b) {
+    var id = b ? b.id : 'n', v = b || { Exercice: anneeCourante(), Communication: K.COMMUNICATION[0] };
+    var h = '<form class="bg-formulaire" data-form="budget" data-id="' + (b ? b.id : '') + '"><h2 class="fr-h5">' + (b ? 'Modifier le budget' : 'Nouveau budget') + '</h2>' +
+      '<div class="bg-deux"><div class="fr-input-group"><label class="fr-label" for="fb-int-' + id + '">Intitulé</label><input class="fr-input" id="fb-int-' + id + '" name="Intitule" required value="' + esc(v.Intitule || '') + '"' + (b ? '' : ' data-focus') + '></div>' +
+      '<div class="fr-input-group"><label class="fr-label" for="fb-ex-' + id + '">Exercice</label><input class="fr-input" type="number" min="2000" max="2100" id="fb-ex-' + id + '" name="Exercice" value="' + esc(v.Exercice || '') + '"></div></div>';
+    if (avecProjet() && (data.Projets || []).length) {
+      h += '<div class="bg-deux"><div class="fr-select-group"><label class="fr-label" for="fb-pr-' + id + '">Projet<span class="fr-hint-text">Les porteurs du projet font partie de l\'équipe du budget.</span></label><select class="fr-select" id="fb-pr-' + id + '" name="Projet" data-projet-volets="fb-vo-' + id + '"><option value="">Aucun</option>' +
+        (data.Projets || []).map(function (p) { return '<option value="' + p.id + '"' + (num(v.Projet) === p.id ? ' selected' : '') + '>' + esc(p.Titre || 'Projet sans titre') + '</option>'; }).join('') + '</select></div>';
+      if (avecVolet() && (data.Volets || []).length) h += '<div class="fr-select-group"><label class="fr-label" for="fb-vo-' + id + '">Volet du projet<span class="fr-hint-text">Les responsables du volet font partie de l\'équipe du budget.</span></label><select class="fr-select" id="fb-vo-' + id + '" name="Volet">' + optionsVolets(v.Projet, v.Volet) + '</select></div>';
+      h += '</div>';
+    }
+    h += '<div class="bg-deux"><div class="fr-input-group"><label class="fr-label" for="fb-mt-' + id + '">Montant alloué (€)<span class="fr-hint-text">L\'enveloppe disponible pour ce budget.</span></label><input class="fr-input" inputmode="decimal" id="fb-mt-' + id + '" name="Montant_alloue" value="' + esc(v.Montant_alloue == null ? '' : v.Montant_alloue) + '"></div>' +
+      '<div class="fr-input-group"><label class="fr-label" for="fb-ge-' + id + '">Gestionnaires<span class="fr-hint-text">Adresses de courriel, une par ligne. Vous en faites partie d\'office' + (b ? ' si vous avez créé ce budget' : '') + '.</span></label><textarea class="fr-input" rows="2" id="fb-ge-' + id + '" name="Gestionnaires">' + esc(v.Gestionnaires || '') + '</textarea></div></div>' +
+      '<fieldset class="fr-fieldset"><legend class="fr-fieldset__legend fr-text--regular">Communication<span class="fr-hint-text">Ce que voient les personnes hors de l\'équipe et la page publique. Les lignes ne sont jamais montrées.</span></legend>' +
+      K.COMMUNICATION.map(function (c, i) {
+        var aide = ['Le budget n\'apparaît qu\'à son équipe.', 'Le montant alloué et la part payée.', 'Le montant, la part payée et la répartition prévue par catégorie.'][i];
+        return '<div class="fr-fieldset__element"><div class="fr-radio-group"><input type="radio" id="fb-co' + i + '-' + id + '" name="Communication" value="' + esc(c) + '"' + ((v.Communication || K.COMMUNICATION[0]) === c ? ' checked' : '') + '><label class="fr-label" for="fb-co' + i + '-' + id + '">' + esc(c) + '<span class="fr-hint-text">' + aide + '</span></label></div></div>';
+      }).join('') + '</fieldset>' +
+      '<div class="fr-input-group"><label class="fr-label" for="fb-msg-' + id + '">Message public<span class="fr-hint-text">Facultatif. Une phrase affichée avec le budget communiqué (par exemple l\'origine du financement).</span></label><textarea class="fr-input" rows="2" id="fb-msg-' + id + '" name="Message_public">' + esc(v.Message_public || '') + '</textarea></div>' +
+      '<div class="fr-input-group"><label class="fr-label" for="fb-no-' + id + '">Notes de l\'équipe</label><textarea class="fr-input" rows="2" id="fb-no-' + id + '" name="Notes">' + esc(v.Notes || '') + '</textarea></div>' +
+      '<ul class="fr-btns-group fr-btns-group--inline-sm fr-btns-group--sm"><li><button type="submit" class="fr-btn">Enregistrer</button></li><li><button type="button" class="fr-btn fr-btn--secondary" data-action="annuler-edition">Annuler</button></li></ul></form>';
+    return h;
+  }
+  function lireFormulaireBudget(f) {
+    var g = function (n) { var e = f.elements[n]; return e ? e.value : undefined; };
+    var o = { Intitule: String(g('Intitule') || '').trim(), Exercice: num(g('Exercice')) || null, Montant_alloue: montantSaisi(g('Montant_alloue')),
+      Gestionnaires: String(g('Gestionnaires') || '').trim(), Message_public: String(g('Message_public') || '').trim(), Notes: String(g('Notes') || '').trim() };
+    var co = f.querySelector('input[name="Communication"]:checked'); o.Communication = co ? co.value : K.COMMUNICATION[0];
+    if (f.elements.Projet) o.Projet = num(g('Projet')) || 0;
+    if (f.elements.Volet) o.Volet = num(g('Volet')) || 0;
+    if (!DEMO) Object.keys(o).forEach(function (k) { if (!aColonne('Budgets', k)) delete o[k]; });
+    return o;
+  }
+
+  // --- Fiche d'un budget ----------------------------------------------------------
+
+  function vueFiche(b) {
+    var retour = '<p class="fr-mb-2w"><button type="button" class="fr-link fr-icon-arrow-left-line fr-link--icon-left" data-vue="liste">Tous les budgets</button></p>';
+    var rattache = [nomProjet(b), nomVolet(b)].filter(Boolean).join(' › ');
+    var h = retour + '<div class="bg-titre-ligne"><div><h1 class="fr-h3 fr-mb-1v">' + esc(b.Intitule || 'Budget sans intitulé') + '</h1><p class="bg-gris">' + esc([rattache, b.Exercice ? 'Exercice ' + b.Exercice : ''].filter(Boolean).join(' · ')) + '</p></div>';
+    if (!membre(b)) {
+      h += '</div><div class="fr-callout fr-mb-3w"><p class="fr-callout__text">Vous ne faites pas partie de l\'équipe de ce budget : seules ses informations publiques sont visibles.</p></div>';
+      var c = K.communication(b, null);
+      return h + (c ? carteCommunication(c) : '<p class="bg-vide">Ce budget n\'est pas communiqué.</p>');
+    }
+    h += '<ul class="fr-btns-group fr-btns-group--inline-sm fr-btns-group--sm fr-btns-group--icon-left bg-actions gp-ecriture"><li><button type="button" class="fr-btn fr-btn--secondary fr-icon-edit-line fr-btn--icon-left" data-action="modifier-budget">Modifier</button></li>' +
+      '<li><button type="button" class="fr-btn fr-btn--tertiary fr-icon-delete-line fr-btn--icon-left" data-action="supprimer-budget">Supprimer</button></li></ul></div>';
+    if (etat.confirmer && etat.confirmer.type === 'budget') {
+      var n = lignesDu(b).length;
+      h += '<div class="fr-alert fr-alert--warning fr-mb-2w" role="alert"><h2 class="fr-alert__title">Supprimer ce budget ?</h2><p>Le budget' + (n ? ' et ses ' + n + ' ligne(s)' : '') + ' seront retirés du document. Grist garde l\'historique des modifications.</p>' +
+        '<ul class="fr-btns-group fr-btns-group--inline-sm fr-btns-group--sm fr-mt-1w"><li><button type="button" class="fr-btn" data-action="confirmer-suppression-budget" data-focus>Supprimer</button></li><li><button type="button" class="fr-btn fr-btn--secondary" data-action="annuler-confirmation">Annuler</button></li></ul></div>';
+    }
+    if (etat.edition === b.id) h += formulaireBudget(b);
+    var ls = lignesDu(b), t = K.totaux(b, ls);
+    h += '<p>' + badgeCommunication(b) + ' ' + alertesBudget(t) + '</p>';
+    h += '<ul class="bg-chiffres">' + chiffre(euros(t.alloue), 'alloués') + chiffre(euros(t.prevu), 'prévus', t.depassePrevu ? 'orange' : '') + chiffre(euros(t.engage), 'engagés', t.depasseEngage ? 'rouge' : '') +
+      chiffre(euros(t.paye), 'payés') + chiffre(euros(t.reste), 'restent à engager', t.reste < 0 ? 'rouge' : '') + '</ul>';
+    if (t.recettesPrevues || t.recettesEncaissees) h += '<p class="fr-text--sm">Recettes et cofinancements : ' + euros(t.recettesPrevues) + ' attendus, ' + euros(t.recettesEncaissees) + ' encaissés.</p>';
+    h += jauge(t);
+    if (t.depasseEngage) h += '<div class="fr-alert fr-alert--error fr-alert--sm fr-mt-2w"><p>L\'engagé dépasse l\'enveloppe de ' + euros(Math.round((t.engage - t.alloue) * 100) / 100) + '.</p></div>';
+    else if (t.depassePrevu) h += '<div class="fr-alert fr-alert--warning fr-alert--sm fr-mt-2w"><p>Le prévu dépasse l\'enveloppe de ' + euros(Math.round((t.prevu - t.alloue) * 100) / 100) + '.</p></div>';
+    h += blocRepartition(ls) + blocLignes(b, ls);
+    var c2 = K.communication(b, ls);
+    h += '<section class="bg-bloc"><h2 class="fr-h5">Ce que voit le public</h2>' + (c2 ? carteCommunication(c2) :
+      '<p class="bg-vide">Ce budget n\'est pas communiqué : il n\'apparaît qu\'à son équipe. Modifiez-le pour le communiquer.</p>') + '</section>';
+    if (b.Notes) h += '<section class="bg-bloc"><h2 class="fr-h5">Notes de l\'équipe</h2><p class="bg-pre">' + esc(b.Notes) + '</p></section>';
+    return h;
+  }
+
+  function barres(items, total, cle) {
+    return '<ul class="bg-barres">' + items.map(function (x) {
+      var p = total > 0 ? Math.round(100 * x[cle] / total) : 0;
+      return '<li><span class="bg-barres__lib">' + esc(x.categorie) + '</span><span class="bg-barres__piste" aria-hidden="true"><span style="width:' + Math.min(100, p) + '%"></span></span><span class="bg-barres__val">' + euros(x[cle]) + ' · ' + p + ' %</span></li>';
+    }).join('') + '</ul>';
+  }
+  function blocRepartition(ls) {
+    var r = K.repartition(ls, C.categories);
+    if (!r.length) return '';
+    var total = r.reduce(function (s, x) { return s + x.prevu; }, 0);
+    return '<section class="bg-bloc"><h2 class="fr-h5">Répartition des dépenses prévues</h2>' + barres(r, total, 'prevu') +
+      '<div class="fr-table fr-table--sm fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Répartition par catégorie</caption><thead><tr><th scope="col">Catégorie</th><th scope="col" class="bg-num">Prévu</th><th scope="col" class="bg-num">Engagé</th><th scope="col" class="bg-num">Payé</th></tr></thead><tbody>' +
+      r.map(function (x) { return '<tr><td>' + esc(x.categorie) + '</td><td class="bg-num">' + euros(x.prevu) + '</td><td class="bg-num">' + euros(x.engage) + '</td><td class="bg-num">' + euros(x.paye) + '</td></tr>'; }).join('') +
+      '</tbody></table></div></div></div></div></section>';
+  }
+
+  var ETATS = ['Prévu', 'Engagé', 'Payé en partie', 'Payé', 'Attendu', 'Acquis', 'Encaissé en partie', 'Encaissé', 'Annulé'];
+  // État calculé par Grist s'il est lisible, sinon le même calcul ici (démonstration, colonne absente).
+  function etatLigne(l) { return l.Etat && ETATS.indexOf(l.Etat) >= 0 ? l.Etat : K.etat(l); }
+  var COULEUR_ETAT = { 'Payé': 'success', 'Encaissé': 'success', 'Payé en partie': 'info', 'Encaissé en partie': 'info', 'Engagé': 'info', 'Acquis': 'info', 'Prévu': '', 'Attendu': '', 'Annulé': 'error' };
+  function blocLignes(b, ls) {
+    var f = etat.filtreLignes;
+    var vues = ls.filter(function (l) {
+      if (f === 'Dépense') return l.Nature !== 'Recette';
+      if (f === 'Recette') return l.Nature === 'Recette';
+      if (f === 'ouvertes') return !l.Annule && ['Payé', 'Encaissé'].indexOf(etatLigne(l)) < 0;
+      return true;
+    }).sort(function (a, c) { return (num(a.Date) - num(c.Date)) || (a.id - c.id); });
+    var h = '<section class="bg-bloc"><div class="bg-titre-ligne"><h2 class="fr-h5">Dépenses et recettes</h2>' +
+      '<button type="button" class="fr-btn fr-btn--sm fr-icon-add-line fr-btn--icon-left gp-ecriture" data-action="nouvelle-ligne">Ajouter une ligne</button></div>';
+    if (etat.ligne === 'nouvelle') h += formulaireLigne(b, null);
+    h += '<div class="fr-select-group bg-filtre-lignes"><label class="fr-label" for="bg-fl">Afficher</label><select class="fr-select" id="bg-fl" data-filtre-lignes>' +
+      [['', 'Toutes les lignes'], ['Dépense', 'Dépenses'], ['Recette', 'Recettes et cofinancements'], ['ouvertes', 'Lignes non soldées']].map(function (o) {
+        return '<option value="' + o[0] + '"' + (f === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
+    if (!vues.length) return h + '<p class="bg-vide">' + (ls.length ? 'Aucune ligne pour ce filtre.' : 'Aucune ligne pour l\'instant. Ajoutez les dépenses prévues, puis faites-les avancer : engagé (commande, convention), payé (facture réglée).') + '</p></section>';
+    h += '<div class="fr-table fr-table--sm fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Lignes du budget</caption><thead><tr>' +
+      '<th scope="col">Libellé</th><th scope="col">Catégorie</th><th scope="col">Date</th><th scope="col" class="bg-num">Prévu</th><th scope="col" class="bg-num">Engagé</th><th scope="col" class="bg-num">Payé</th><th scope="col">État</th><th scope="col"><span class="fr-sr-only">Actions</span></th></tr></thead><tbody>';
+    vues.forEach(function (l) {
+      if (etat.ligne === l.id) { h += '<tr><td colspan="8">' + formulaireLigne(b, l) + '</td></tr>'; return; }
+      var e = etatLigne(l);
+      h += '<tr' + (l.Annule ? ' class="bg-annule"' : '') + '><td>' + esc(l.Libelle || 'Sans libellé') + (l.Nature === 'Recette' ? ' ' + badge('Recette', 'purple-glycine') : '') +
+        (l.Tiers || l.Reference ? '<br><span class="fr-text--xs bg-gris">' + esc([l.Tiers, l.Reference].filter(Boolean).join(' · ')) + '</span>' : '') + '</td>' +
+        '<td>' + esc(l.Categorie || '') + '</td><td>' + esc(dateTexte(l.Date)) + '</td><td class="bg-num">' + euros(K.nombre(l.Montant_prevu)) + '</td><td class="bg-num">' + euros(K.nombre(l.Montant_engage)) + '</td><td class="bg-num">' + euros(K.nombre(l.Montant_paye)) + '</td>' +
+        '<td>' + badge(e, COULEUR_ETAT[e]) + '</td><td class="bg-outils gp-ecriture">';
+      if (etat.confirmer && etat.confirmer.type === 'ligne' && etat.confirmer.id === l.id) {
+        h += '<span class="fr-text--sm">Supprimer ?</span> <button type="button" class="fr-btn fr-btn--sm" data-confirmer-ligne="' + l.id + '" data-focus>Oui</button> <button type="button" class="fr-btn fr-btn--sm fr-btn--secondary" data-action="annuler-confirmation">Non</button>';
+      } else {
+        h += '<button type="button" class="fr-btn fr-btn--sm fr-btn--tertiary-no-outline fr-icon-edit-line" title="Modifier la ligne « ' + esc(l.Libelle || '') + ' »" data-modifier-ligne="' + l.id + '">Modifier</button>' +
+          '<button type="button" class="fr-btn fr-btn--sm fr-btn--tertiary-no-outline fr-icon-delete-line" title="Supprimer la ligne « ' + esc(l.Libelle || '') + ' »" data-supprimer-ligne="' + l.id + '">Supprimer</button>';
+      }
+      h += '</td></tr>';
+    });
+    return h + '</tbody></table></div></div></div></div></section>';
+  }
+
+  function formulaireLigne(b, l) {
+    var id = l ? l.id : 'n', v = l || { Nature: 'Dépense', Categorie: C.categories[0], Date: aujourdhui() };
+    var cats = C.categories.slice(); if (v.Categorie && cats.indexOf(v.Categorie) < 0) cats.push(v.Categorie);
+    function champ(n, lib, val, aide, attrs) {
+      return '<div class="fr-input-group"><label class="fr-label" for="fl-' + n + '-' + id + '">' + lib + (aide ? '<span class="fr-hint-text">' + aide + '</span>' : '') + '</label><input class="fr-input" id="fl-' + n + '-' + id + '" name="' + n + '" value="' + esc(val) + '"' + (attrs || '') + '></div>';
+    }
+    function mt(x) { return x === null || x === undefined || x === '' ? '' : x; }
+    return '<form class="bg-formulaire" data-form="ligne" data-id="' + (l ? l.id : '') + '" data-budget="' + b.id + '"><h3 class="fr-h6">' + (l ? 'Modifier la ligne' : 'Nouvelle ligne') + '</h3>' +
+      '<div class="bg-trois">' + champ('Libelle', 'Libellé', v.Libelle || '', '', ' required' + (l ? '' : ' data-focus')) +
+      '<div class="fr-select-group"><label class="fr-label" for="fl-Nature-' + id + '">Nature</label><select class="fr-select" id="fl-Nature-' + id + '" name="Nature">' + K.NATURES.map(function (n) { return '<option' + (v.Nature === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div>' +
+      '<div class="fr-select-group"><label class="fr-label" for="fl-Categorie-' + id + '">Catégorie</label><select class="fr-select" id="fl-Categorie-' + id + '" name="Categorie">' + cats.map(function (c) { return '<option' + (v.Categorie === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div></div>' +
+      '<div class="bg-trois">' + champ('Montant_prevu', 'Prévu (€)', mt(v.Montant_prevu), 'Devis, estimation.', ' inputmode="decimal"') +
+      champ('Montant_engage', 'Engagé (€)', mt(v.Montant_engage), 'Commande, convention signée.', ' inputmode="decimal"') +
+      champ('Montant_paye', 'Payé (€)', mt(v.Montant_paye), 'Facture réglée, somme encaissée.', ' inputmode="decimal"') + '</div>' +
+      '<div class="bg-trois">' + champ('Date', 'Date', dateSaisie(v.Date), '', ' type="date"') + champ('Tiers', 'Tiers', v.Tiers || '', 'Fournisseur, prestataire ou financeur.') +
+      champ('Reference', 'Référence', v.Reference || '', 'Devis, bon de commande, facture.') + '</div>' +
+      '<div class="fr-input-group"><label class="fr-label" for="fl-Notes-' + id + '">Notes</label><textarea class="fr-input" rows="2" id="fl-Notes-' + id + '" name="Notes">' + esc(v.Notes || '') + '</textarea></div>' +
+      (l ? '<div class="fr-checkbox-group fr-checkbox-group--sm fr-mb-2w"><input type="checkbox" id="fl-Annule-' + id + '" name="Annule"' + (v.Annule ? ' checked' : '') + '><label class="fr-label" for="fl-Annule-' + id + '">Ligne annulée<span class="fr-hint-text">Gardée pour mémoire, elle ne compte plus dans les totaux.</span></label></div>' : '') +
+      '<ul class="fr-btns-group fr-btns-group--inline-sm fr-btns-group--sm"><li><button type="submit" class="fr-btn">Enregistrer</button></li><li><button type="button" class="fr-btn fr-btn--secondary" data-action="annuler-ligne">Annuler</button></li></ul></form>';
+  }
+  function lireFormulaireLigne(f) {
+    var g = function (n) { var e = f.elements[n]; return e ? e.value : ''; };
+    var o = { Libelle: g('Libelle').trim(), Nature: g('Nature') || 'Dépense', Categorie: g('Categorie'), Montant_prevu: montantSaisi(g('Montant_prevu')),
+      Montant_engage: montantSaisi(g('Montant_engage')), Montant_paye: montantSaisi(g('Montant_paye')), Date: saisieVersDate(g('Date')),
+      Tiers: g('Tiers').trim(), Reference: g('Reference').trim(), Notes: g('Notes').trim() };
+    if (f.elements.Annule) o.Annule = f.elements.Annule.checked;
+    if (!DEMO) Object.keys(o).forEach(function (k) { if (!aColonne('Budget_lignes', k)) delete o[k]; });
+    return o;
+  }
+
+  // --- Communication --------------------------------------------------------------
+
+  function carteCommunication(c) {
+    var h = '<article class="bg-carte"><h3 class="fr-h5 bg-carte__titre">' + esc(c.intitule || 'Budget') + '</h3>' +
+      ((c.projet || c.exercice) ? '<p class="fr-text--sm bg-gris">' + esc([c.projet, c.exercice ? 'Exercice ' + c.exercice : ''].filter(Boolean).join(' · ')) + '</p>' : '') +
+      '<p class="bg-carte__montant">' + euros(c.montant) + '<span class="fr-text--sm"> mobilisés</span></p>';
+    if (c.taux !== null) {
+      var p = Math.min(100, Math.round(100 * c.taux));
+      h += '<div class="bg-jauge" aria-hidden="true"><span class="bg-jauge__paye" style="width:' + p + '%"></span></div><p class="fr-text--sm">' + pct(c.taux) + ' réalisé (' + euros(c.realise) + ')</p>';
+    }
+    if (c.repartition && c.repartition.length) {
+      var total = c.repartition.reduce(function (s, x) { return s + x.montant; }, 0);
+      h += '<h4 class="fr-text--md fr-mb-1w">Répartition prévue</h4>' + barres(c.repartition, total, 'montant');
+    }
+    if (c.message) h += '<p class="fr-text--sm bg-carte__message">' + esc(c.message) + '</p>';
+    return h + '</article>';
+  }
+  function vueCommunication() {
+    var bs = (data.Budgets || []).filter(K.communique).sort(function (a, b) { return (num(b.Exercice) - num(a.Exercice)) || String(a.Intitule || '').localeCompare(String(b.Intitule || ''), 'fr'); });
+    var h = PUBLIC ? '' : '<div class="fr-callout fr-mb-3w"><p class="fr-callout__text">Ce que voit le public et toute personne hors de l\'équipe d\'un budget : seulement les budgets communiqués, sans le détail de leurs lignes. ' +
+      'La page publique se règle dans l\'onglet Publication de l\'éditeur.</p></div>';
+    if (!bs.length) return h + '<p class="bg-vide">Aucun budget communiqué pour l\'instant.</p>';
+    var cartes = bs.map(function (b) { return K.communication(b, PUBLIC || !membre(b) ? null : lignesDu(b)); }).filter(Boolean);
+    var total = cartes.reduce(function (s, c) { return s + (c.montant || 0); }, 0);
+    h += '<p class="bg-total">' + euros(total) + ' <span class="fr-text--md">mobilisés sur ' + cartes.length + ' budget' + (cartes.length > 1 ? 's' : '') + ' communiqué' + (cartes.length > 1 ? 's' : '') + '</span></p>';
+    return h + '<div class="bg-cartes">' + cartes.map(carteCommunication).join('') + '</div>';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Installation et mise à jour du document
+  // ---------------------------------------------------------------------------
+
+  function donnee(def) { return Object.assign({ isFormula: false }, def); }
+  function schemaDoc() { return K.schema({ projet: aTable('Projets'), volet: aTable('Volets'), categories: C.categories }); }
+  var CONSEIL_RENOMMER = 'Si l\'une de vos colonnes contient déjà cette information sous un autre nom (par exemple <code>Montant</code> au lieu de <code>Montant_alloue</code>), renommez-la d\'abord dans Grist avec le nom attendu : ses données seront reprises.';
+
+  function vueInstallation() {
+    var deja = aTable('Budgets') || aTable('Budget_lignes');
+    return '<h1 class="fr-h3">Installer le suivi budgétaire</h1>' + blocAlerte() +
+      '<p>Le widget va créer deux tables dans ce document : <code>Budgets</code> (une enveloppe : intitulé, exercice, montant alloué, équipe, niveau de communication) et <code>Budget_lignes</code> (ses dépenses et recettes, prévues, engagées puis payées).' +
+      (deja ? ' La table déjà présente est gardée : le widget lui ajoute seulement les colonnes qui lui manquent, rien n\'est renommé ni supprimé.</p><p class="fr-text--sm">' + CONSEIL_RENOMMER + '</p>' : ' Les tables existantes ne sont pas modifiées.</p>') +
+      (aTable('Projets') ? '<p>Ce document contient des projets' + (aTable('Volets') ? ' et leurs volets' : '') + ' (grist-projet) : chaque budget pourra y être rattaché, et leurs porteurs feront partie de son équipe.</p>' : '') +
+      '<p class="fr-text--sm">À faire par un propriétaire du document. Le widget doit avoir l\'accès complet au document. Installez ensuite les règles d\'accès proposées (Réglages › Données) : sans elles, toute personne qui a accès au document lit le détail des budgets.</p>' +
+      '<ul class="fr-btns-group fr-btns-group--inline-md"><li><button type="button" class="fr-btn" data-installer="vide">Créer les tables</button></li>' +
+      '<li><button type="button" class="fr-btn fr-btn--secondary" data-installer="exemple">Créer les tables avec un exemple fictif</button></li></ul>';
+  }
+
+  // Ce qui manque dans un document existant : tables, colonnes, et formule d'équipe à compléter quand un projet ou un volet
+  // est apparu (seulement si elle est encore l'une de celles posées par l'outil : une formule retouchée à la main est gardée).
+  function manques() {
+    if (DEMO || PUBLIC || !meta.tables.length) return { colonnes: [], formules: [] };
+    var sch = schemaDoc(), r = { colonnes: [], formules: [] };
+    ['Budgets', 'Budget_lignes'].forEach(function (t) {
+      if (!aTable(t)) return;
+      sch[t].concat(sch.calculs[t]).forEach(function (c) { if (!aColonne(t, c[0])) r.colonnes.push({ table: t, id: c[0], def: c[1] }); });
+    });
+    // Projet et Volet sont ajoutés dans la même opération s'ils manquent : la formule voulue suit les tables du document.
+    var acces = colonne('Budgets', 'Acces'), voulue = K.formuleAcces(aTable('Projets'), aTable('Volets'));
+    if (acces && acces.formula !== voulue && K.formulesAccesConnues().indexOf(acces.formula) >= 0) r.formules.push({ table: 'Budgets', id: 'Acces', formula: voulue });
+    return r;
+  }
+  function blocColonnesManquantes() {
+    var m = manques();
+    if (!m.colonnes.length && !m.formules.length) return '';
+    var noms = m.colonnes.map(function (c) { return '<code>' + esc(c.table + '.' + c.id) + '</code>'; });
+    return '<div class="fr-alert fr-alert--warning fr-mb-3w"><h2 class="fr-alert__title">Ce document n\'a pas tout ce dont le widget a besoin</h2>' +
+      (noms.length ? '<p>Colonnes absentes : ' + noms.join(', ') + '. Sans elles, certaines informations ne s\'affichent pas et certains enregistrements échouent.</p>' : '') +
+      (m.formules.length ? '<p>L\'équipe des budgets doit maintenant inclure les porteurs des projets et les responsables des volets rattachés.</p>' : '') +
+      '<p class="fr-text--sm">' + CONSEIL_RENOMMER + ' Sinon, complétez le document : rien n\'est renommé ni supprimé. À faire par un propriétaire du document.</p>' +
+      '<button type="button" class="fr-btn fr-btn--sm" data-action="completer">Compléter le document</button></div>';
+  }
+  function actionsManques() {
+    var m = manques(), a = [];
+    // Colonnes de saisie d'abord, puis les colonnes calculées qui s'en servent.
+    m.colonnes.filter(function (c) { return !c.def.isFormula; }).concat(m.colonnes.filter(function (c) { return c.def.isFormula; })).forEach(function (c) {
+      a.push(['AddColumn', c.table, c.id, c.def.isFormula ? c.def : donnee(c.def)]);
+    });
+    // Formule seulement : changer le libellé ferait renommer la colonne par Grist.
+    m.formules.forEach(function (f) { a.push(['ModifyColumn', f.table, f.id, { formula: f.formula }]); });
+    return a;
+  }
+  function completer() {
+    var a = actionsManques();
+    if (!a.length) return;
+    grist.docApi.applyUserActions(a).then(function () {
+      etat.alerte = { type: 'success', texte: 'Document complété (' + a.length + ' modification(s)). Rien n\'a été renommé ni supprimé.' };
+      return charger();
+    }).then(rendre).catch(function (err) {
+      etat.alerte = { type: 'error', texte: 'Modification impossible : seuls les propriétaires du document peuvent ajouter des colonnes. (' + ((err && err.message) || err) + ')' };
+      rendre();
+    });
+  }
+
+  function installer(exemple) {
+    var sch = schemaDoc(), a = [];
+    ['Budgets', 'Budget_lignes'].forEach(function (t) {
+      if (!aTable(t)) a.push(['AddTable', t, sch[t].map(function (c) { return Object.assign({ id: c[0] }, donnee(c[1])); })]);
+      else sch[t].forEach(function (c) { if (!aColonne(t, c[0])) a.push(['AddColumn', t, c[0], donnee(c[1])]); });
+    });
+    ['Budgets', 'Budget_lignes'].forEach(function (t) {
+      sch.calculs[t].forEach(function (c) { if (!aColonne(t, c[0])) a.push(['AddColumn', t, c[0], c[1]]); });
+    });
+    var cfg = { categories: C.categories };
+    if (!aColonne('Budgets', NOM_COLONNE_CONFIG)) a.push(['AddColumn', 'Budgets', NOM_COLONNE_CONFIG, donnee({ type: 'Text', description: JSON.stringify(cfg) })]);
+    return grist.docApi.applyUserActions(a).then(function () {
+      if (!exemple) return null;
+      return fetch('exemples/demo.json').then(function (r) { return r.json(); }).then(function (j) {
+        // Exemple fictif : budgets sans projet (ceux du document ne sont pas touchés), auteur anonyme.
+        var bs = j.tables.Budgets.map(function (b) { return relatives(Object.assign({}, b)); });
+        var cols = { Intitule: [], Exercice: [], Montant_alloue: [], Gestionnaires: [], Communication: [], Message_public: [], Notes: [], Cree_par: [] };
+        bs.forEach(function (b) { Object.keys(cols).forEach(function (k) { cols[k].push(k === 'Cree_par' ? 'exemple@exemple.fr' : (b[k] === undefined ? null : b[k])); }); });
+        return grist.docApi.applyUserActions([['BulkAddRecord', 'Budgets', bs.map(function () { return null; }), cols]]).then(function (res) {
+          var ids = (res && res.retValues && res.retValues[0]) || [], corr = {};
+          bs.forEach(function (b, i) { corr[b.id] = ids[i]; });
+          var ls = j.tables.Budget_lignes.map(function (l) { return relatives(Object.assign({}, l)); });
+          var lc = { Budget: [], Libelle: [], Nature: [], Categorie: [], Montant_prevu: [], Montant_engage: [], Montant_paye: [], Date: [], Tiers: [], Reference: [], Annule: [], Notes: [], Cree_par: [] };
+          ls.forEach(function (l) { Object.keys(lc).forEach(function (k) { lc[k].push(k === 'Budget' ? (corr[l.Budget] || 0) : k === 'Cree_par' ? 'exemple@exemple.fr' : (l[k] === undefined ? null : l[k])); }); });
+          return grist.docApi.applyUserActions([['BulkAddRecord', 'Budget_lignes', ls.map(function () { return null; }), lc]]);
+        });
+      });
+    }).then(function () {
+      etat.alerte = { type: 'success', texte: 'Suivi budgétaire installé.' + (exemple ? ' L\'exemple fictif est chargé : supprimez ses budgets quand vous voulez.' : '') + ' Installez maintenant les règles d\'accès (Réglages › Données).' };
+      return charger();
+    }).then(function () {
+      brouillon = null; ouvrirBrouillon(); rendre();
+      if (configLab) { configLab.rafraichir('reglages'); configLab.rafraichir('donnees'); }
+    }).catch(function (err) {
+      etat.alerte = { type: 'error', texte: 'Installation impossible : seuls les propriétaires du document peuvent créer des tables. (' + ((err && err.message) || err) + ')' };
+      rendre();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Éditeur du widget : Réglages, Données, En-tête et pied, Aperçu, Publication, Statistiques
+  // ---------------------------------------------------------------------------
+
+  var brouillon = null, configLab = null, avantApercu = null, aclDonnees = null;
+  function ouvrirBrouillon() {
+    if (!brouillon) brouillon = JSON.parse(JSON.stringify(reglages || {}));
+    brouillon.page = brouillon.page || { marque: '', titre: 'Budgets', pied: { accessibilite: '' } };
+  }
+  function lireReglagesSaisis(b) {
+    var cat = document.getElementById('rg-cat'), seuil = document.getElementById('rg-seuil');
+    if (cat) { var l = cat.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); if (l.length) b.categories = l; else delete b.categories; }
+    if (seuil) { var s = num(seuil.value); if (s > 0 && s <= 100) b.seuil = s; else delete b.seuil; }
+    return b;
+  }
+  function reglagesPropres() {
+    var b = brouillon;
+    return '<div class="cl-panneau"><p class="fr-text--sm">Réservé aux propriétaires du document. Enregistré dans la description de la colonne <code>' + NOM_COLONNE_CONFIG + '</code> de la table Budgets.</p>' +
+      '<section><h2 class="fr-h5">Catégories de dépenses</h2>' +
+      '<div class="fr-input-group"><label class="fr-label" for="rg-cat">Catégories<span class="fr-hint-text">Une par ligne. Elles servent à la saisie des lignes et à la répartition communiquée. Une catégorie retirée reste sur les lignes qui l\'utilisent.</span></label>' +
+      '<textarea class="fr-input" rows="8" id="rg-cat">' + esc((b.categories || K.DEFAUTS.categories).join('\n')) + '</textarea></div></section>' +
+      '<section><h2 class="fr-h5">Alerte de consommation</h2>' +
+      '<div class="fr-input-group"><label class="fr-label" for="rg-seuil">Seuil d\'alerte (% de l\'enveloppe engagée)<span class="fr-hint-text">Au-delà, le budget est signalé. Par défaut : 90.</span></label><input class="fr-input" type="number" min="1" max="100" id="rg-seuil" value="' + esc(b.seuil || K.DEFAUTS.seuil) + '"></div></section></div>';
+  }
+  function colonnesBudgets() { return DEMO ? ['Intitule', 'Projet', 'Volet', 'Exercice', 'Montant_alloue', 'Gestionnaires', 'Communication', 'Message_public', 'Notes', 'Cree_par', 'Projet_nom', 'Prevu', 'Engage', 'Paye', 'Recettes_prevues', 'Recettes_encaissees', 'Reste', 'Acces', 'Public_montant', 'Public_realise', 'Public_repartition', NOM_COLONNE_CONFIG] : colonnesDe('Budgets').map(function (c) { return c.colId; }); }
+  var PARTAGE = [['Projets, Volets', 'suivi de projets (outil de référence)', 'en lecture seule : rattachement d\'un budget à un projet et à un volet ; leurs porteurs et responsables font partie de l\'équipe du budget']];
+  function optionsDonnees() {
+    return { demo: DEMO, tables: ['Budgets', 'Budget_lignes'], partage: PARTAGE, regles: K.regles(colonnesBudgets()), anciens: [], liens: [],
+      noteRegles: 'Les règles s\'appuient sur la colonne calculée <code>Acces</code> de chaque budget : les adresses écrites dans « Gestionnaires », la personne qui a créé le budget, ' +
+        'les porteurs et le rôle Administration du projet rattaché, les responsables du volet rattaché. Les propriétaires du document gardent tous les droits : réservez ce rôle aux personnes qui administrent le document. ' +
+        'Une page publique ne lit que les budgets communiqués, par leurs colonnes publiques (montant, réalisé, répartition), jamais les lignes. Après installation, vérifiez avec <strong>Voir en tant que</strong>.' };
+  }
+  function rendreDonnees(zone) {
+    if (!window.DonneesLab) { zone.innerHTML = ''; return; }
+    if (!DEMO && !aclDonnees) DonneesLab.lire().then(function (a) { aclDonnees = a; if (configLab) configLab.rafraichir('donnees'); });
+    zone.innerHTML = DonneesLab.html(aclDonnees, meta, optionsDonnees());
+    if (zone.getAttribute('data-branche')) return;
+    zone.setAttribute('data-branche', '1');
+    zone.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-donnees]');
+      if (!b || b.disabled || b.getAttribute('data-donnees') !== 'regles') return;
+      b.disabled = true;
+      DonneesLab.installerRegles(aclDonnees, meta, K.regles(colonnesBudgets()), []).then(function (n) {
+        aclDonnees = null;
+        if (configLab) { configLab.message('success', n + ' règle(s) d\'accès installée(s). Grist recharge le document.'); configLab.rafraichir('donnees'); }
+      }).catch(function (err) {
+        b.disabled = false;
+        if (configLab) configLab.message('error', 'Installation refusée par Grist : seuls les propriétaires du document le peuvent. (' + ((err && err.message) || err) + ')');
+      });
+    });
+  }
+  // Vérification réelle, sans compte : ce que lit un visiteur de la page publique.
+  function verifierPublic(lienDoc) {
+    var c = window.GristPublic && window.GristPublic.analyserLien(lienDoc);
+    if (!c) return Promise.resolve({ ok: false, texte: 'Adresse du document Grist non reconnue.' });
+    function lire(t) { return fetch(c.base + '/tables/' + t + '/records', { credentials: 'omit' }).then(function (r) { return r.ok ? r.json() : { statut: r.status }; }); }
+    return Promise.all([lire('Budget_lignes'), lire('Budgets')]).then(function (r) {
+      if (r[1].statut) return { ok: false, texte: 'La table Budgets n\'est pas lisible publiquement (erreur ' + r[1].statut + ') : partagez le document en lecture publique (Partager › Lien public).' };
+      var lignes = r[0].records || [], budgets = r[1].records || [];
+      var montants = budgets.some(function (b) { return b.fields && (b.fields.Montant_alloue !== undefined && !censure(b.fields.Montant_alloue) || b.fields.Acces !== undefined && !censure(b.fields.Acces)); });
+      var caches = budgets.some(function (b) { return b.fields && b.fields.Communication && !K.communique(b.fields); });
+      if (lignes.length || montants || caches) return { ok: false, texte: 'Attention : un visiteur sans compte lit ' + [lignes.length ? 'le détail des lignes' : '', montants ? 'les montants détaillés ou l\'équipe' : '', caches ? 'des budgets non communiqués' : ''].filter(Boolean).join(', ') + '. Installez les règles d\'accès (Réglages › Données) avant de diffuser ce lien.' };
+      return { ok: true, texte: 'Vérifié sans compte : la page publique ne lit que les ' + budgets.length + ' budget(s) communiqué(s), sans leurs lignes.' };
+    }).catch(function () { return { ok: false, texte: 'Vérification impossible : document injoignable.' }; });
+  }
+  function monterCoque() {
+    var z = document.getElementById('bg-coque');
+    if (configLab || !z || !window.ConfigLab || PUBLIC) return;
+    ouvrirBrouillon();
+    configLab = window.ConfigLab.monter(z, {
+      nom: 'Widget budget',
+      vue: { libelle: 'Budgets', element: app },
+      page: brouillon.page,
+      ongletInitial: location.hash === '#reglages' ? 'reglages' : 'vue',
+      onglets: [{ id: 'reglages', libelle: 'Général', rendre: function (zone) { zone.innerHTML = reglagesPropres(); } },
+        { id: 'donnees', libelle: 'Données', rendre: rendreDonnees }],
+      surApercu: function (ouvert) {
+        if (ouvert && configLab && configLab.estModifie() && brouillon) {
+          avantApercu = reglages;
+          appliquerReglages(lireReglagesSaisis(JSON.parse(JSON.stringify(brouillon)))); rendre();
+        } else if (!ouvert && avantApercu) { appliquerReglages(avantApercu); avantApercu = null; rendre(); }
+      },
+      publication: { mode: 'connecte', adresseWidget: location.href.split('#')[0].split('?')[0],
+        publier: {
+          lienDoc: (brouillon.publication && brouillon.publication.lienDoc) || '',
+          texte: 'La page publique montre seulement la vue Communication : les budgets communiqués, avec leur montant, la part payée et, si le budget le permet, la répartition prévue par catégorie. ' +
+            'Jamais le détail des lignes. Le document doit être partagé en lecture publique, et les règles d\'accès installées (Réglages › Données) : sans elles, un visiteur pourrait lire tout le budget par l\'API de Grist. Le lien est vérifié sans compte ci-dessous.',
+          construire: function (l) { return window.GristPublic ? window.GristPublic.lien(location.href.split('#')[0].split('?')[0], { doc: l, table: 'Budgets' }) : null; },
+          verifier: verifierPublic,
+          surChangement: function (l) { brouillon.publication = { lienDoc: l }; }
+        } },
+      surEnregistrer: enregistrerReglages
+    });
+  }
+  function enregistrerReglages() {
+    var b = lireReglagesSaisis(brouillon);
+    if (DEMO) { if (configLab) configLab.message('info', 'Mode démonstration : rien n\'est enregistré. Dans Grist, les réglages sont enregistrés dans le document.'); return; }
+    var a = [];
+    if (!meta.colConfig) a.push(['AddColumn', 'Budgets', NOM_COLONNE_CONFIG, donnee({ type: 'Text' })]);
+    a.push(['ModifyColumn', 'Budgets', NOM_COLONNE_CONFIG, { description: JSON.stringify(b) }]);
+    // Catégories proposées dans Grist : réglées, plus celles déjà utilisées (rien n'est perdu).
+    var col = colonne('Budget_lignes', 'Categorie');
+    if (col && b.categories) {
+      var o = {}; try { o = JSON.parse(col.widgetOptions || '{}'); } catch (e) { o = {}; }
+      var utilisees = (data.Budget_lignes || []).map(function (l) { return l.Categorie; }).filter(Boolean);
+      o.choices = b.categories.concat(utilisees.filter(function (x, i, l) { return b.categories.indexOf(x) < 0 && l.indexOf(x) === i; }));
+      a.push(['ModifyColumn', 'Budget_lignes', 'Categorie', { widgetOptions: JSON.stringify(o) }]);
+    }
+    grist.docApi.applyUserActions(a).then(function () { return charger(); }).then(function () {
+      if (configLab) { configLab.enregistre(); configLab.message('success', 'Réglages enregistrés.'); }
+      brouillon = null; ouvrirBrouillon(); rendre();
+      if (configLab) configLab.rafraichir('reglages');
+    }).catch(function (err) {
+      if (configLab) configLab.message('error', 'Enregistrement impossible : seuls les propriétaires du document peuvent modifier les réglages. (' + ((err && err.message) || err) + ')');
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Événements
+  // ---------------------------------------------------------------------------
+
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('button');
+    if (!el || !app.contains(el)) return;
+    var a = el.getAttribute('data-action');
+    if (el.hasAttribute('data-vue')) { etat.vue = el.getAttribute('data-vue'); etat.edition = null; etat.ligne = null; etat.confirmer = null; etat.alerte = null; rendre(); return; }
+    if (el.hasAttribute('data-fiche')) { etat.vue = 'fiche'; etat.budget = num(el.getAttribute('data-fiche')); etat.edition = null; etat.ligne = null; etat.confirmer = null; etat.alerte = null; etat.filtreLignes = ''; rendre(); window.scrollTo(0, 0); return; }
+    if (el.hasAttribute('data-installer')) { el.disabled = true; installer(el.getAttribute('data-installer') === 'exemple'); return; }
+    if (a === 'completer') { el.disabled = true; completer(); return; }
+    if (a === 'ouvrir-donnees') { if (configLab) configLab.onglet('donnees'); return; }
+    if (a === 'nouveau-budget') { etat.edition = 'nouveau'; etat.alerte = null; rendre(); return; }
+    if (a === 'modifier-budget') { etat.edition = etat.budget; etat.confirmer = null; rendre(); return; }
+    if (a === 'annuler-edition') { etat.edition = null; rendre(); return; }
+    if (a === 'supprimer-budget') { etat.confirmer = { type: 'budget' }; rendre(); return; }
+    if (a === 'annuler-confirmation') { etat.confirmer = null; rendre(); return; }
+    if (a === 'confirmer-suppression-budget') {
+      var b = budget(etat.budget), ids = lignesDu(b).map(function (l) { return l.id; }), act = [];
+      if (ids.length) act.push(['BulkRemoveRecord', 'Budget_lignes', ids]);
+      act.push(['RemoveRecord', 'Budgets', b.id]);
+      etat.confirmer = null;
+      executer(act, 'Budget supprimé.', function () { etat.vue = 'liste'; etat.budget = null; });
+      return;
+    }
+    if (a === 'nouvelle-ligne') { etat.ligne = 'nouvelle'; etat.confirmer = null; rendre(); return; }
+    if (a === 'annuler-ligne') { etat.ligne = null; rendre(); return; }
+    if (el.hasAttribute('data-modifier-ligne')) { etat.ligne = num(el.getAttribute('data-modifier-ligne')); etat.confirmer = null; rendre(); return; }
+    if (el.hasAttribute('data-supprimer-ligne')) { etat.confirmer = { type: 'ligne', id: num(el.getAttribute('data-supprimer-ligne')) }; rendre(); return; }
+    if (el.hasAttribute('data-confirmer-ligne')) { etat.confirmer = null; executer([['RemoveRecord', 'Budget_lignes', num(el.getAttribute('data-confirmer-ligne'))]], 'Ligne supprimée.'); return; }
+  });
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!app.contains(el)) return;
+    if (el.getAttribute('data-filtre') === 'recherche') {
+      etat.filtres.recherche = el.value;
+      var pos = el.selectionStart; rendre();
+      var n = document.getElementById('bg-recherche'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) { /* sans effet */ } }
+    }
+  });
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (!app.contains(el)) return;
+    var f = el.getAttribute('data-filtre');
+    if (f && f !== 'recherche') { etat.filtres[f] = el.value; rendre(); return; }
+    if (el.hasAttribute('data-filtre-lignes')) { etat.filtreLignes = el.value; rendre(); var s = document.getElementById('bg-fl'); if (s) s.focus(); return; }
+    if (el.hasAttribute('data-projet-volets')) { var v = document.getElementById(el.getAttribute('data-projet-volets')); if (v) v.innerHTML = optionsVolets(el.value, null); }
+  });
+  app.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = e.target, type = f.getAttribute('data-form'), id = num(f.getAttribute('data-id'));
+    if (type === 'budget') {
+      var o = lireFormulaireBudget(f);
+      if (!o.Intitule) return;
+      if (id) { executer([['UpdateRecord', 'Budgets', id, o]], 'Budget enregistré.', function () { etat.edition = null; }); return; }
+      executer([['AddRecord', 'Budgets', null, o]], 'Budget créé. Ajoutez maintenant ses lignes.', function (res) {
+        var nid = res && res.retValues && res.retValues[0];
+        etat.edition = null;
+        if (nid) { etat.vue = 'fiche'; etat.budget = nid; }
+      });
+      return;
+    }
+    if (type === 'ligne') {
+      var l = lireFormulaireLigne(f);
+      if (!l.Libelle) return;
+      if (id) { executer([['UpdateRecord', 'Budget_lignes', id, l]], 'Ligne enregistrée.', function () { etat.ligne = null; }); return; }
+      l.Budget = num(f.getAttribute('data-budget'));
+      executer([['AddRecord', 'Budget_lignes', null, l]], 'Ligne ajoutée.', function () { etat.ligne = null; });
+    }
+  });
+  window.addEventListener('hashchange', function () { if (configLab && configLab.ongletActif() !== 'apercu') configLab.onglet(location.hash === '#reglages' ? 'reglages' : 'vue'); });
+
+  // ---------------------------------------------------------------------------
+  // Thème et démarrage
+  // ---------------------------------------------------------------------------
+
+  function appliquerTheme() {
+    var st = getComputedStyle(document.documentElement);
+    var m = (st.getPropertyValue('--grist-theme-page-bg') || '').trim().match(/^#([0-9a-f]{6})$/i), t = 'light';
+    if (m) { var n = parseInt(m[1], 16); t = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 < 0.5 ? 'dark' : 'light'; }
+    else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark';
+    document.documentElement.setAttribute('data-fr-theme', t);
+  }
+  new MutationObserver(appliquerTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+  appliquerTheme();
+
+  function erreur(err) {
+    app.innerHTML = '<div class="fr-alert fr-alert--error"><h2 class="fr-alert__title">Chargement impossible</h2><p>' + (PUBLIC ? '' : 'Vérifiez que le widget a l\'accès « Accès complet au document ». ') + 'Détail : ' + esc((err && err.message) || err) + '</p></div>';
+  }
+  function rendreSiLibre() {
+    var a = document.activeElement;
+    if (a && app.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    if (etat.edition || etat.ligne) return;
+    rendre();
+  }
+
+  if (DEMO) {
+    document.getElementById('bg-demo').hidden = false;
+    charger().then(rendre).catch(erreur);
+  } else if (PUBLIC) {
+    charger().then(rendre).catch(erreur);
+  } else {
+    grist.ready({ requiredAccess: 'full', allowSelectBy: false });
+    var attente = null;
+    grist.onRecords(function () {
+      clearTimeout(attente);
+      attente = setTimeout(function () { charger().then(function () { appliquerTheme(); rendreSiLibre(); }).catch(erreur); }, 150);
+    });
+    // Premier affichage même si la table de la vue est vide ou absente.
+    charger().then(rendre).catch(erreur);
+  }
+})();
