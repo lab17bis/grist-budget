@@ -76,7 +76,7 @@
     C = Object.assign({}, K.DEFAUTS, reglages);
     if (!Array.isArray(C.categories) || !C.categories.length) C.categories = K.DEFAUTS.categories.slice();
     C.seuil = num(C.seuil) || K.DEFAUTS.seuil;
-    var page = Object.assign({ marque: '', titre: 'Budgets', pied: { accessibilite: '' } }, reglages.page || {});
+    var page = Object.assign({ marque: 'République\nfrançaise', titre: 'Budgets', pied: { accessibilite: '' } }, reglages.page || {});
     if (window.PageDSFR) {
       var cible = window.PageDSFR.appliquer(page, { entete: document.getElementById('entete'), pied: document.getElementById('pied'), accueil: '#' });
       cible.entete.id = 'entete'; cible.pied.id = 'pied';
@@ -618,7 +618,7 @@
   var brouillon = null, configLab = null, avantApercu = null, aclDonnees = null;
   function ouvrirBrouillon() {
     if (!brouillon) brouillon = JSON.parse(JSON.stringify(reglages || {}));
-    brouillon.page = brouillon.page || { marque: '', titre: 'Budgets', pied: { accessibilite: '' } };
+    brouillon.page = brouillon.page || { marque: 'République\nfrançaise', titre: 'Budgets', pied: { accessibilite: '' } };
   }
   function lireReglagesSaisis(b) {
     var cat = document.getElementById('rg-cat'), seuil = document.getElementById('rg-seuil');
