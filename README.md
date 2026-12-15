@@ -138,6 +138,10 @@ Le widget s'adapte au document au lieu de le casser :
 - s'il manque des colonnes (version précédente, table créée à la main), un bandeau les nomme et propose *Compléter le document* ; rien n'est renommé ni supprimé ;
 - si grist-projet est installé après le budget, le widget propose d'ajouter les colonnes `Projet` et `Volet` et de compléter la formule d'équipe ; une formule retouchée à la main est gardée.
 
+## Espaces clés en main
+
+- [espace-pilotage](https://github.com/lab17bis/espace-pilotage) : piloter une équipe (management visuel, réunions, projets, budgets, indicateurs). La page *Budgets* y est installée, avec ses règles d'accès.
+
 ## Le développer
 
 - `js/calcul.js` : calculs, schéma des tables et règles d'accès, sans interface (testés avec Node).
