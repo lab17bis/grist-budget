@@ -604,7 +604,7 @@
       return charger();
     }).then(function () {
       brouillon = null; ouvrirBrouillon(); rendre();
-      if (configLab) { configLab.rafraichir('reglages'); configLab.rafraichir('donnees'); }
+      if (configLab) { configLab.rafraichir('reglages'); configLab.rafraichir('depenses'); configLab.rafraichir('donnees'); }
     }).catch(function (err) {
       etat.alerte = { type: 'error', texte: 'Installation impossible : seuls les propriétaires du document peuvent créer des tables. (' + ((err && err.message) || err) + ')' };
       rendre();
@@ -629,12 +629,17 @@
   }
   function reglagesPropres() {
     var b = brouillon;
-    return '<div class="cl-panneau"><p class="fr-text--sm">Réservé aux propriétaires du document. Enregistré dans la description de la colonne <code>' + NOM_COLONNE_CONFIG + '</code> de la table Budgets.</p>' +
+    return '<div class="cl-panneau"><p class="fr-text--sm">Réservé aux propriétaires du document. Enregistré dans la description de la colonne <code>' + NOM_COLONNE_CONFIG + '</code> de la table Budgets.</p>' + '<p class="fr-text--sm">Le sous-onglet Dépenses règle les catégories et l\'alerte de consommation ; Données règle les tables partagées et les règles d\'accès.</p>' +
+      (window.DemoLab ? window.DemoLab.section(b.demonstration) : '') + '</div>';
+  }
+  function reglagesDepenses() {
+    var b = brouillon;
+    return '<div class="cl-panneau">' +
       '<section><h2 class="fr-h5">Catégories de dépenses</h2>' +
       '<div class="fr-input-group"><label class="fr-label" for="rg-cat">Catégories<span class="fr-hint-text">Une par ligne. Elles servent à la saisie des lignes et à la répartition communiquée. Une catégorie retirée reste sur les lignes qui l\'utilisent.</span></label>' +
       '<textarea class="fr-input" rows="8" id="rg-cat">' + esc((b.categories || K.DEFAUTS.categories).join('\n')) + '</textarea></div></section>' +
       '<section><h2 class="fr-h5">Alerte de consommation</h2>' +
-      '<div class="fr-input-group"><label class="fr-label" for="rg-seuil">Seuil d\'alerte (% de l\'enveloppe engagée)<span class="fr-hint-text">Au-delà, le budget est signalé. Par défaut : 90.</span></label><input class="fr-input" type="number" min="1" max="100" id="rg-seuil" value="' + esc(b.seuil || K.DEFAUTS.seuil) + '"></div></section>' + (window.DemoLab ? window.DemoLab.section(b.demonstration) : '') + '</div>';
+      '<div class="fr-input-group"><label class="fr-label" for="rg-seuil">Seuil d\'alerte (% de l\'enveloppe engagée)<span class="fr-hint-text">Au-delà, le budget est signalé. Par défaut : 90.</span></label><input class="fr-input" type="number" min="1" max="100" id="rg-seuil" value="' + esc(b.seuil || K.DEFAUTS.seuil) + '"></div></section></div>';
   }
   function colonnesBudgets() { return DEMO ? ['Intitule', 'Projet', 'Volet', 'Exercice', 'Montant_alloue', 'Gestionnaires', 'Communication', 'Message_public', 'Notes', 'Cree_par', 'Projet_nom', 'Prevu', 'Engage', 'Paye', 'Recettes_prevues', 'Recettes_encaissees', 'Reste', 'Acces', 'Public_montant', 'Public_realise', 'Public_repartition', NOM_COLONNE_CONFIG] : colonnesDe('Budgets').map(function (c) { return c.colId; }); }
   var PARTAGE = [['Projets', 'grist-projet (outil de référence)', 'en lecture seule : rattachement d\'un budget à un projet ; ses porteurs et le rôle Administration font partie de l\'équipe du budget'],
@@ -688,6 +693,7 @@
       page: brouillon.page,
       ongletInitial: location.hash === '#reglages' ? 'reglages' : 'vue',
       onglets: [{ id: 'reglages', libelle: 'Général', rendre: function (zone) { zone.innerHTML = reglagesPropres(); } },
+        { id: 'depenses', libelle: 'Dépenses', rendre: function (zone) { zone.innerHTML = reglagesDepenses(); } },
         { id: 'donnees', libelle: 'Données', rendre: rendreDonnees }],
       surApercu: function (ouvert) {
         if (ouvert && configLab && configLab.estModifie() && brouillon) {
@@ -724,7 +730,7 @@
     appliquerDoc(a).then(function () { return charger(); }).then(function () {
       if (configLab) { configLab.enregistre(); configLab.message('success', 'Réglages enregistrés.'); }
       brouillon = null; ouvrirBrouillon(); rendre();
-      if (configLab) configLab.rafraichir('reglages');
+      if (configLab) configLab.rafraichir('reglages'); configLab.rafraichir('depenses');
     }).catch(function (err) {
       if (configLab) configLab.message('error', 'Enregistrement impossible : seuls les propriétaires du document peuvent modifier les réglages. (' + ((err && err.message) || err) + ')');
     });
