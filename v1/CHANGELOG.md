@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 2026-12-15 (document de démonstration)
+- Réglage *Document de démonstration* (Réglages › Général) : quand il est coché, les lignes ajoutées par le widget portent une identité fictive (`demonstration@exemple.fr`, « Démonstration ») au lieu de l'adresse et du nom de la personne connectée. Un bandeau le rappelle. Décoché par défaut : rien ne change dans les documents existants. Même réglage et même bandeau que grist-projet, grist-annuaire et grist-consultation.
+- Toutes les écritures passent par le lot commun (`commun/demonstration.js`), qui lit dans le document les colonnes remplies à la création avec la personne connectée.
+
 ## 2026-12-14 (première version)
 
 - Suivi budgétaire au DSFR : enveloppes (table `Budgets`) et dépenses et recettes (table `Budget_lignes`) en trois étapes, prévu, engagé et payé.
@@ -10,4 +14,5 @@
 - Règles d'accès proposées dans Réglages › Données : détail réservé à l'équipe de chaque budget, y compris dans un document qui refuse tout par défaut (grist-projet) ; alerte aux propriétaires tant qu'elles ne sont pas installées ; vérification sans compte de la page publique.
 - État d'une ligne payée ou encaissée en partie.
 - Règles éprouvées dans un vrai Grist (test facultatif `tests/test_regles_grist.py`) : visiteur sans compte, lecteur, porteur de projet, responsable de volet.
+- Réglages › Données : tables Projets et Volets de grist-projet signalées une par une.
 - Installation sans casse : tables existantes gardées et complétées, colonnes manquantes signalées, formule d'équipe complétée quand grist-projet arrive ensuite.

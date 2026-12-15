@@ -13,6 +13,8 @@
  */
 (function () {
   'use strict';
+  // Écritures dans Grist : passent par le lot commun, qui remplace l'identité de la personne connectée dans un document de démonstration.
+  function appliquerDoc(a) { return window.DemoLab ? window.DemoLab.appliquer(a) : grist.docApi.applyUserActions(a); }
 
   var K = window.BudgetCalcul;
   var NOM_COLONNE_CONFIG = K.NOM_COLONNE_CONFIG;
@@ -70,6 +72,7 @@
 
   function appliquerReglages(r) {
     reglages = r || {};
+    if (window.DemoLab) window.DemoLab.regler(!DEMO && !PUBLIC && reglages.demonstration === true);
     C = Object.assign({}, K.DEFAUTS, reglages);
     if (!Array.isArray(C.categories) || !C.categories.length) C.categories = K.DEFAUTS.categories.slice();
     C.seuil = num(C.seuil) || K.DEFAUTS.seuil;
@@ -192,7 +195,7 @@
     });
     return Promise.resolve({ retValues: ids });
   }
-  function ecrire(actions) { return DEMO ? ecrireDemo(actions) : grist.docApi.applyUserActions(actions); }
+  function ecrire(actions) { return DEMO ? ecrireDemo(actions) : appliquerDoc(actions); }
   function messageRefus(err) {
     var memos = ((err && err.details && err.details.memos) || []).map(function (m) { return typeof m === 'string' ? m : (m && m.text) || ''; })
       .filter(function (m, i, l) { return m && l.indexOf(m) === i; });
@@ -216,7 +219,9 @@
   // Rendu
   // ---------------------------------------------------------------------------
 
-  function blocAlerte() {
+  // Bandeau du document de démonstration, puis l'alerte en cours.
+  function blocAlerte() { return (window.DemoLab ? window.DemoLab.bandeau() : '') + blocAlerteSeule(); }
+  function blocAlerteSeule() {
     return etat.alerte ? '<div class="fr-alert fr-alert--sm fr-alert--' + etat.alerte.type + ' bg-alerte" role="' + (etat.alerte.type === 'error' ? 'alert' : 'status') + '"><p>' + esc(etat.alerte.texte) + '</p></div>' : '';
   }
   // Propriétaire du document, règles non posées : tout le budget est lisible par toute personne qui a accès au document.
@@ -558,7 +563,7 @@
   function completer() {
     var a = actionsManques();
     if (!a.length) return;
-    grist.docApi.applyUserActions(a).then(function () {
+    appliquerDoc(a).then(function () {
       etat.alerte = { type: 'success', texte: 'Document complété (' + a.length + ' modification(s)). Rien n\'a été renommé ni supprimé.' };
       return charger();
     }).then(rendre).catch(function (err) {
@@ -578,20 +583,20 @@
     });
     var cfg = { categories: C.categories };
     if (!aColonne('Budgets', NOM_COLONNE_CONFIG)) a.push(['AddColumn', 'Budgets', NOM_COLONNE_CONFIG, donnee({ type: 'Text', description: JSON.stringify(cfg) })]);
-    return grist.docApi.applyUserActions(a).then(function () {
+    return appliquerDoc(a).then(function () {
       if (!exemple) return null;
       return fetch('exemples/demo.json').then(function (r) { return r.json(); }).then(function (j) {
         // Exemple fictif : budgets sans projet (ceux du document ne sont pas touchés), auteur anonyme.
         var bs = j.tables.Budgets.map(function (b) { return relatives(Object.assign({}, b)); });
         var cols = { Intitule: [], Exercice: [], Montant_alloue: [], Gestionnaires: [], Communication: [], Message_public: [], Notes: [], Cree_par: [] };
         bs.forEach(function (b) { Object.keys(cols).forEach(function (k) { cols[k].push(k === 'Cree_par' ? 'exemple@exemple.fr' : (b[k] === undefined ? null : b[k])); }); });
-        return grist.docApi.applyUserActions([['BulkAddRecord', 'Budgets', bs.map(function () { return null; }), cols]]).then(function (res) {
+        return appliquerDoc([['BulkAddRecord', 'Budgets', bs.map(function () { return null; }), cols]]).then(function (res) {
           var ids = (res && res.retValues && res.retValues[0]) || [], corr = {};
           bs.forEach(function (b, i) { corr[b.id] = ids[i]; });
           var ls = j.tables.Budget_lignes.map(function (l) { return relatives(Object.assign({}, l)); });
           var lc = { Budget: [], Libelle: [], Nature: [], Categorie: [], Montant_prevu: [], Montant_engage: [], Montant_paye: [], Date: [], Tiers: [], Reference: [], Annule: [], Notes: [], Cree_par: [] };
           ls.forEach(function (l) { Object.keys(lc).forEach(function (k) { lc[k].push(k === 'Budget' ? (corr[l.Budget] || 0) : k === 'Cree_par' ? 'exemple@exemple.fr' : (l[k] === undefined ? null : l[k])); }); });
-          return grist.docApi.applyUserActions([['BulkAddRecord', 'Budget_lignes', ls.map(function () { return null; }), lc]]);
+          return appliquerDoc([['BulkAddRecord', 'Budget_lignes', ls.map(function () { return null; }), lc]]);
         });
       });
     }).then(function () {
@@ -619,6 +624,7 @@
     var cat = document.getElementById('rg-cat'), seuil = document.getElementById('rg-seuil');
     if (cat) { var l = cat.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); if (l.length) b.categories = l; else delete b.categories; }
     if (seuil) { var s = num(seuil.value); if (s > 0 && s <= 100) b.seuil = s; else delete b.seuil; }
+    if (window.DemoLab) window.DemoLab.lire(b);
     return b;
   }
   function reglagesPropres() {
@@ -628,7 +634,7 @@
       '<div class="fr-input-group"><label class="fr-label" for="rg-cat">Catégories<span class="fr-hint-text">Une par ligne. Elles servent à la saisie des lignes et à la répartition communiquée. Une catégorie retirée reste sur les lignes qui l\'utilisent.</span></label>' +
       '<textarea class="fr-input" rows="8" id="rg-cat">' + esc((b.categories || K.DEFAUTS.categories).join('\n')) + '</textarea></div></section>' +
       '<section><h2 class="fr-h5">Alerte de consommation</h2>' +
-      '<div class="fr-input-group"><label class="fr-label" for="rg-seuil">Seuil d\'alerte (% de l\'enveloppe engagée)<span class="fr-hint-text">Au-delà, le budget est signalé. Par défaut : 90.</span></label><input class="fr-input" type="number" min="1" max="100" id="rg-seuil" value="' + esc(b.seuil || K.DEFAUTS.seuil) + '"></div></section></div>';
+      '<div class="fr-input-group"><label class="fr-label" for="rg-seuil">Seuil d\'alerte (% de l\'enveloppe engagée)<span class="fr-hint-text">Au-delà, le budget est signalé. Par défaut : 90.</span></label><input class="fr-input" type="number" min="1" max="100" id="rg-seuil" value="' + esc(b.seuil || K.DEFAUTS.seuil) + '"></div></section>' + (window.DemoLab ? window.DemoLab.section(b.demonstration) : '') + '</div>';
   }
   function colonnesBudgets() { return DEMO ? ['Intitule', 'Projet', 'Volet', 'Exercice', 'Montant_alloue', 'Gestionnaires', 'Communication', 'Message_public', 'Notes', 'Cree_par', 'Projet_nom', 'Prevu', 'Engage', 'Paye', 'Recettes_prevues', 'Recettes_encaissees', 'Reste', 'Acces', 'Public_montant', 'Public_realise', 'Public_repartition', NOM_COLONNE_CONFIG] : colonnesDe('Budgets').map(function (c) { return c.colId; }); }
   var PARTAGE = [['Projets', 'grist-projet (outil de référence)', 'en lecture seule : rattachement d\'un budget à un projet ; ses porteurs et le rôle Administration font partie de l\'équipe du budget'],
@@ -715,7 +721,7 @@
       o.choices = b.categories.concat(utilisees.filter(function (x, i, l) { return b.categories.indexOf(x) < 0 && l.indexOf(x) === i; }));
       a.push(['ModifyColumn', 'Budget_lignes', 'Categorie', { widgetOptions: JSON.stringify(o) }]);
     }
-    grist.docApi.applyUserActions(a).then(function () { return charger(); }).then(function () {
+    appliquerDoc(a).then(function () { return charger(); }).then(function () {
       if (configLab) { configLab.enregistre(); configLab.message('success', 'Réglages enregistrés.'); }
       brouillon = null; ouvrirBrouillon(); rendre();
       if (configLab) configLab.rafraichir('reglages');

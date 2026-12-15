@@ -79,6 +79,8 @@ La barre de l'éditeur est commune à tous les widgets : nom du widget et statut
 
 Les réglages sont enregistrés en JSON dans la **description de la colonne `Config_budget`** de la table `Budgets`.
 
+**Document de démonstration.** Dans *Réglages › Général*, la case *Ce document sert de démonstration* sert aux documents montrés à d'autres : les lignes que vous ajoutez portent une identité fictive (`demonstration@exemple.fr`, « Démonstration ») au lieu de votre adresse et de votre nom, dans toutes les colonnes que Grist remplit avec la personne connectée. Un bandeau le rappelle. Décochée par défaut. Ne la cochez pas pour un usage réel. Fichier partagé `commun/demonstration.js`.
+
 ## Page publique
 
 L'onglet *Publication* construit le lien d'une page publique, sans compte Grist, qui montre seulement la vue *Communication*. Il faut :
