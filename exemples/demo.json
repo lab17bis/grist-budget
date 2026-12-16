@@ -1,6 +1,6 @@
 {
   "_commentaire": "Données entièrement fictives. Dates relatives : J-30 = il y a 30 jours ; exercice : A0 = année en cours.",
-  "reglages": {"lolf": true},
+  "reglages": {"bop": true, "aecp": true, "pluri": true},
   "tables": {
     "Projets": [
       {"id": 1, "Titre": "Simplifier l'accueil des nouveaux agents", "Visibilite": "Ouvert"},
@@ -18,7 +18,7 @@
       {"id": 3, "Intitule": "Aménagement de l'espace partagé", "Projet": 3, "Volet": 0, "Exercice": "A0", "Montant_alloue": 25000, "Gestionnaires": "dominique.exemple@exemple.fr", "Communication": "Non communiqué", "Message_public": "", "Notes": "Cofinancement demandé au fonds d'innovation.", "Programme": "999 – Programme d'exemple (fictif)", "BOP": "999-02 Investissement (fictif)", "CP_alloues": 15000},
       {"id": 4, "Intitule": "Développement du tableau de bord", "Projet": 2, "Volet": 0, "Exercice": "A0", "Montant_alloue": 8000, "Gestionnaires": "sacha.exemple@exemple.fr", "Communication": "Non communiqué", "Message_public": "", "Notes": "", "Programme": "999 – Programme d'exemple (fictif)", "BOP": "999-01 Fonctionnement (fictif)"},
       {"id": 5, "Intitule": "Livret d'accueil (première édition)", "Projet": 1, "Volet": 2, "Exercice": "A-1", "Montant_alloue": 6000, "Gestionnaires": "camille.exemple@exemple.fr", "Communication": "Montant global", "Message_public": "Première édition, imprimée à 300 exemplaires.", "Notes": "", "Programme": "999 – Programme d'exemple (fictif)", "BOP": "999-01 Fonctionnement (fictif)"},
-      {"id": 6, "Intitule": "Rénovation de l'espace partagé (marché pluriannuel)", "Projet": 3, "Volet": 0, "Programme": "999 – Programme d'exemple (fictif)", "BOP": "999-02 Investissement (fictif)", "Exercice": "A0", "Exercice_fin": "A+2", "Montant_alloue": 90000, "CP_alloues": 60000, "Gestionnaires": "dominique.exemple@exemple.fr", "Communication": "Non communiqué", "Message_public": "", "Notes": "Marché de travaux engagé la première année, payé sur trois exercices. Les CP restants sont à obtenir au budget suivant."}
+      {"id": 6, "Intitule": "Rénovation de l'espace partagé (marché pluriannuel)", "Projet": 3, "Volet": 0, "Programme": "999 – Programme d'exemple (fictif)", "BOP": "999-02 Investissement (fictif)", "Exercice": "A0", "Pluriannuel": true, "Exercice_fin": "A+2", "Montant_alloue": 90000, "CP_alloues": 60000, "Gestionnaires": "dominique.exemple@exemple.fr", "Communication": "Non communiqué", "Message_public": "", "Notes": "Marché de travaux engagé la première année, payé sur trois exercices. Les CP restants sont à obtenir au budget suivant."}
     ],
     "Budget_lignes": [
       {"id": 1, "Budget": 1, "Libelle": "Rédaction et relecture", "Nature": "Dépense", "Categorie": "Prestations", "Montant_prevu": 3500, "Montant_engage": 3500, "Montant_paye": 3500, "Date": "J-60", "Tiers": "Atelier d'écriture (fictif)", "Reference": "BC-0001"},

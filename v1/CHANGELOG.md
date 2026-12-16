@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 2026-12-16 (options du budget public, pédagogie)
+- Le réglage unique « Budget de l'État » est remplacé par trois options indépendantes : programme et BOP, AE et CP distincts, budgets sur plusieurs exercices. Aucune n'est cochée par défaut.
+- Case « Budget pluriannuel » sur chaque budget : dernier exercice, exercice par ligne et échéancier n'apparaissent que si elle est cochée.
+- Colonnes créées seulement pour les options cochées ; ajout par « Compléter le document » si une option est cochée plus tard. Nouvelle colonne `Pluriannuel`.
+- Aide en clair : définition à côté de chaque champ, sigles expliqués au survol, encart « Comprendre ces termes » avec exemple chiffré (aussi dans les réglages).
+
 ## 2026-12-16 (budget de l'État)
 - Réglage *Budget de l'État* (Réglages › Dépenses), décoché par défaut : programme et BOP sur chaque budget, filtre et recherche par BOP, synthèse par BOP.
 - Autorisations d'engagement (AE) et crédits de paiement (CP) distincts : CP alloués, CP prévus (échéancier) et CP payés ; restes à engager (AE), CP disponibles et reste à payer ; alertes de dépassement des AE et des CP.

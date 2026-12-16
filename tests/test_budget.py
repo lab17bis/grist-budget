@@ -20,6 +20,8 @@ with sync_playwright() as p:
     verifier('liste : six budgets fictifs', app.locator('table:has(> caption:text-is("Budgets")) tbody tr').count() == 6)
     verifier('liste : totaux des budgets', '145\u202f500' in x.replace('\u00a0', '\u202f') and 'AE allouées' in x)
     verifier('liste : dépassement signalé', 'AE engagées au-delà des AE allouées'.lower() in x.lower())
+    app.locator('summary', has_text='Comprendre ces termes').click(); pg.wait_for_timeout(100); xc = app.inner_text()
+    verifier('liste : page « Comprendre » avec exemple chiffré', 'Comprendre ces termes' in xc and 'Exemple : un marché de travaux' in xc and 'Budget pluriannuel' in xc)
     verifier('barre commune de l\'éditeur', pg.locator('.cl-barre', has_text='Widget budget').count() == 1 and pg.locator('.cl-barre .cl-onglets label', has_text='Publication').count() == 1)
     pg.select_option('#bg-f-ex', index=2); pg.wait_for_timeout(200)
     verifier('filtre exercice : un budget de l\'an passé', app.locator('table:has(> caption:text-is("Budgets")) tbody tr').count() == 1)

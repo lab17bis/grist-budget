@@ -87,3 +87,10 @@ body { background: var(--background-alt-grey); color: var(--text-default-grey); 
 .bg-total-ligne th, .bg-total-ligne td { font-weight: 700; border-top: 2px solid var(--border-plain-grey); }
 .bg-table--serre th, .bg-table--serre td { padding-left: .4rem !important; padding-right: .4rem !important; }
 .bg-table--serre .bg-outils { white-space: nowrap; }
+
+.bg-comprendre { margin: 1.5rem 0; padding: .75rem 1rem; background: var(--background-alt-grey, #f6f6f6); }
+.bg-comprendre summary { cursor: pointer; font-weight: 700; }
+.bg-comprendre dt { font-weight: 700; margin-top: .75rem; }
+.bg-comprendre dd { margin: .125rem 0 0; }
+abbr[title] { text-decoration: underline dotted; cursor: help; }
+.bg-formulaire [hidden] { display: none !important; }

@@ -51,8 +51,23 @@
     return t;
   }
 
-  // Budget sur plusieurs exercices : dernier exercice renseigné après le premier.
-  function pluriannuel(b) { return !!b && nombre(b.Exercice_fin) > nombre(b.Exercice) && nombre(b.Exercice) > 0; }
+  // Vocabulaire expliqué en clair : repris dans les aides à côté des termes et dans la page « Comprendre ».
+  var AIDE = {
+    programme: ['Programme', 'Regroupe les crédits d\'une même politique publique. Il se décline en un ou plusieurs BOP.'],
+    bop: ['BOP (budget opérationnel de programme)', 'Partie d\'un programme confiée à un responsable pour une zone ou une mission. C\'est à ce niveau que les crédits sont répartis et suivis.'],
+    ae: ['AE (autorisations d\'engagement)', 'Ce que vous avez le droit de vous engager à dépenser : une commande, un marché, une convention. L\'engagement porte sur la totalité, même si le paiement s\'étale sur plusieurs années.'],
+    cp: ['CP (crédits de paiement)', 'Ce que vous pouvez effectivement payer, factures et remboursements compris. Les CP se consomment année après année.'],
+    resteEngager: ['Reste à engager', 'AE allouées moins AE engagées : ce que vous pouvez encore commander ou signer.'],
+    cpDisponibles: ['CP disponibles', 'CP alloués moins CP payés : ce que vous pouvez encore payer.'],
+    restePayer: ['Reste à payer', 'AE engagées moins CP payés : ce qui est commandé mais pas encore réglé. Il doit être couvert par des CP, cette année ou les suivantes.'],
+    pluriannuel: ['Budget pluriannuel', 'Un budget qui court sur plusieurs exercices (années budgétaires) : on engage une fois, on paie sur plusieurs années. À cocher seulement quand c\'est le cas.']
+  };
+  var EXEMPLE = 'Exemple : un marché de travaux de 90 000 € est signé en 2026 et payé 20 000 € en 2026, 40 000 € en 2027 et 30 000 € en 2028. ' +
+    'En 2026, les AE engagées sont de 90 000 € (le marché entier), les CP payés de 20 000 €, et il reste 70 000 € à payer. ' +
+    'En 2027 aucune AE n\'est engagée pour ce marché, mais 40 000 € de CP sont payés. Le reste à engager ne bouge pas : seul le reste à payer diminue.';
+
+  // Budget sur plusieurs exercices : case « Budget pluriannuel » cochée sur le budget (le dernier exercice est facultatif).
+  function pluriannuel(b) { return !!b && b.Pluriannuel === true; }
   function exercicesDe(b) {
     var d = nombre(b && b.Exercice), f = nombre(b && b.Exercice_fin);
     if (!d) return '';
@@ -65,11 +80,11 @@
     var r = {};
     (lignes || []).filter(active).filter(function (l) { return !estRecette(l); }).forEach(function (l) {
       var k = nombre(l.Exercice) > 0 ? String(nombre(l.Exercice)) : '';
-      r[k] = r[k] || { engage: 0, cpPrevus: 0, paye: 0 };
-      r[k].engage += nombre(l.Montant_engage); r[k].cpPrevus += nombre(l.CP_prevus); r[k].paye += nombre(l.Montant_paye);
+      r[k] = r[k] || { prevu: 0, engage: 0, cpPrevus: 0, paye: 0 };
+      r[k].prevu += nombre(l.Montant_prevu); r[k].engage += nombre(l.Montant_engage); r[k].cpPrevus += nombre(l.CP_prevus); r[k].paye += nombre(l.Montant_paye);
     });
     return Object.keys(r).sort(function (a, b) { return a === '' ? 1 : b === '' ? -1 : (+a) - (+b); }).map(function (k) {
-      return { exercice: k ? +k : null, engage: arrondi(r[k].engage), cpPrevus: arrondi(r[k].cpPrevus), paye: arrondi(r[k].paye) };
+      return { exercice: k ? +k : null, prevu: arrondi(r[k].prevu), engage: arrondi(r[k].engage), cpPrevus: arrondi(r[k].cpPrevus), paye: arrondi(r[k].paye) };
     });
   }
   // Synthèse par BOP des budgets donnés (avec leurs lignes) : AE et CP, restes. Les budgets sans BOP sont regroupés à part.
@@ -187,22 +202,26 @@
     var budgets = [['Intitule', { type: 'Text', label: 'Intitulé' }]];
     if (o.projet) budgets.push(['Projet', { type: 'Ref:Projets' }]);
     if (o.volet) budgets.push(['Volet', { type: 'Ref:Volets' }]);
+    var optBop = !!o.bop, optAecp = !!o.aecp, optPluri = !!o.pluri;
+    budgets = budgets.concat(optBop ? [
+      ['Programme', { type: 'Text', description: 'Programme budgétaire (par exemple : numéro et intitulé).' }],
+      ['BOP', { type: 'Text', label: 'BOP', description: 'Budget opérationnel de programme : code et intitulé.' }]] : []);
+    budgets = budgets.concat([['Exercice', { type: 'Int', description: 'Premier exercice du budget.' }]]);
+    if (optPluri) budgets = budgets.concat([
+      ['Pluriannuel', { type: 'Bool', label: 'Budget pluriannuel', description: 'Coché : le budget court sur plusieurs exercices (dernier exercice, exercice de chaque ligne, échéancier).' }],
+      ['Exercice_fin', { type: 'Int', label: 'Dernier exercice', description: 'Dernier exercice d\'un budget pluriannuel. Facultatif.' }]]);
+    budgets = budgets.concat([['Montant_alloue', Object.assign({ label: 'Montant alloué', description: 'Enveloppe disponible. Avec les AE et les CP distincts : les autorisations d\'engagement (AE).' }, EUROS)]]);
+    if (optAecp) budgets.push(['CP_alloues', Object.assign({ label: 'CP alloués', description: 'Crédits de paiement alloués, tous exercices confondus. Vide ou 0 : égaux au montant alloué (AE).' }, EUROS)]);
     budgets = budgets.concat([
-      ['Programme', { type: 'Text', description: 'Programme budgétaire (par exemple : numéro et intitulé). Budget de l\'État.' }],
-      ['BOP', { type: 'Text', label: 'BOP', description: 'Budget opérationnel de programme : code et intitulé. Budget de l\'État.' }],
-      ['Exercice', { type: 'Int', description: 'Premier exercice du budget.' }],
-      ['Exercice_fin', { type: 'Int', label: 'Dernier exercice', description: 'Dernier exercice d\'un budget pluriannuel. Vide : budget d\'un seul exercice.' }],
-      ['Montant_alloue', Object.assign({ label: 'Montant alloué', description: 'Enveloppe disponible. Pour un budget de l\'État : les autorisations d\'engagement (AE).' }, EUROS)],
-      ['CP_alloues', Object.assign({ label: 'CP alloués', description: 'Crédits de paiement alloués, tous exercices confondus. Vide ou 0 : égaux au montant alloué (AE).' }, EUROS)],
       ['Gestionnaires', { type: 'Text', description: 'Adresses de courriel des personnes qui gèrent ce budget, une par ligne.' }],
       ['Communication', choix(COMMUNICATION)], ['Message_public', { type: 'Text', label: 'Message public' }], ['Notes', { type: 'Text' }],
       ['Cree_par', { type: 'Text', formula: 'user.Email', label: 'Créé par' }]]);
     var lignes = [['Budget', { type: 'Ref:Budgets' }], ['Libelle', { type: 'Text', label: 'Libellé' }], ['Nature', choix(NATURES)], ['Categorie', Object.assign(choix(cats), { label: 'Catégorie' })],
       ['Montant_prevu', Object.assign({ label: 'Prévu' }, EUROS)], ['Montant_engage', Object.assign({ label: 'Engagé' }, EUROS)], ['Montant_paye', Object.assign({ label: 'Payé' }, EUROS)],
-      ['CP_prevus', Object.assign({ label: 'CP prévus', description: 'Paiements prévus sur cette ligne (échéancier). Budget de l\'État.' }, EUROS)],
-      ['Exercice', { type: 'Int', description: 'Exercice de la ligne : d\'engagement pour les AE, de paiement pour les CP. Budget pluriannuel.' }],
       ['Date', { type: 'Date' }], ['Tiers', { type: 'Text', description: 'Fournisseur, prestataire ou financeur.' }], ['Reference', { type: 'Text', label: 'Référence', description: 'Devis, bon de commande, convention, facture.' }],
       ['Annule', { type: 'Bool', label: 'Annulé' }], ['Notes', { type: 'Text' }], ['Cree_par', { type: 'Text', formula: 'user.Email', label: 'Créé par' }]];
+    if (optAecp) lignes.push(['CP_prevus', Object.assign({ label: 'CP prévus', description: 'Paiements prévus sur cette ligne (échéancier).' }, EUROS)]);
+    if (optPluri) lignes.push(['Exercice', { type: 'Int', description: 'Exercice de la ligne : d\'engagement pour les AE, de paiement pour les CP. Budget pluriannuel.' }]);
     var calculsBudgets = [];
     if (o.projet) calculsBudgets.push(['Projet_nom', formule('Text', FORMULE_PROJET_NOM, { label: 'Projet (nom public)' })]);
     calculsBudgets = calculsBudgets.concat([
@@ -212,13 +231,14 @@
       ['Recettes_prevues', formule('Numeric', somme('Montant_prevu', true), { label: 'Recettes attendues (calculé)', widgetOptions: EUROS.widgetOptions })],
       ['Recettes_encaissees', formule('Numeric', somme('Montant_paye', true), { label: 'Recettes encaissées (calculé)', widgetOptions: EUROS.widgetOptions })],
       ['Reste', formule('Numeric', '($Montant_alloue or 0) - $Engage', { label: 'Reste à engager (calculé)', widgetOptions: EUROS.widgetOptions })],
-      ['CP_prevu', formule('Numeric', somme('CP_prevus'), { label: 'CP prévus (calculé)', widgetOptions: EUROS.widgetOptions })],
-      ['CP_disponible', formule('Numeric', '($CP_alloues or $Montant_alloue or 0) - $Paye', { label: 'CP disponibles (calculé)', widgetOptions: EUROS.widgetOptions })],
-      ['Reste_a_payer', formule('Numeric', '$Engage - $Paye', { label: 'Reste à payer (calculé)', widgetOptions: EUROS.widgetOptions })],
       ['Acces', formule('ChoiceList', formuleAcces(!!o.projet, !!o.volet), { label: 'Équipe du budget (calculé)' })],
       ['Public_montant', formule('Numeric', 'return $Montant_alloue if ' + COMMUNIQUE + ' else None', { label: 'Public : montant', widgetOptions: EUROS.widgetOptions })],
       ['Public_realise', formule('Numeric', 'return $Paye if ' + COMMUNIQUE + ' else None', { label: 'Public : réalisé', widgetOptions: EUROS.widgetOptions })],
       ['Public_repartition', formule('Text', FORMULE_REPARTITION, { label: 'Public : répartition' })]]);
+    if (optAecp) calculsBudgets = calculsBudgets.concat([
+      ['CP_prevu', formule('Numeric', somme('CP_prevus'), { label: 'CP prévus (calculé)', widgetOptions: EUROS.widgetOptions })],
+      ['CP_disponible', formule('Numeric', '($CP_alloues or $Montant_alloue or 0) - $Paye', { label: 'CP disponibles (calculé)', widgetOptions: EUROS.widgetOptions })],
+      ['Reste_a_payer', formule('Numeric', '$Engage - $Paye', { label: 'Reste à payer (calculé)', widgetOptions: EUROS.widgetOptions })]]);
     var calculsLignes = [['Etat', formule('Text', FORMULE_ETAT, { label: 'État (calculé)' })],
       ['Acces', formule('ChoiceList', 'list($Budget.Acces) if $Budget else []', { label: 'Équipe du budget (calculé)' })]];
     // Identifiant détaché du libellé : renommer une colonne dans Grist ne casse pas le widget.
@@ -280,7 +300,7 @@
   var api = {
     NATURES: NATURES, COMMUNICATION: COMMUNICATION, CATEGORIES: CATEGORIES, DEFAUTS: DEFAUTS, NOM_COLONNE_CONFIG: NOM_COLONNE_CONFIG,
     COLONNES_PUBLIQUES: COLONNES_PUBLIQUES, MEMOS: MEMOS,
-    nombre: nombre, etat: etat, totaux: totaux, pluriannuel: pluriannuel, exercicesDe: exercicesDe, echeancier: echeancier, parBop: parBop, repartition: repartition, communication: communication, communique: communique, adresses: adresses,
+    nombre: nombre, etat: etat, totaux: totaux, pluriannuel: pluriannuel, AIDE: AIDE, EXEMPLE: EXEMPLE, exercicesDe: exercicesDe, echeancier: echeancier, parBop: parBop, repartition: repartition, communication: communication, communique: communique, adresses: adresses,
     schema: schema, formuleAcces: formuleAcces, formulesAccesConnues: formulesAccesConnues, colonnesSensibles: colonnesSensibles, regles: regles
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

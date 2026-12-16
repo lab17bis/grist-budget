@@ -135,16 +135,14 @@ with sync_playwright() as p:
     verifier('G. pas d\'alerte de règles pour un non-propriétaire', 'pas encore protégé' not in x)
     verifier('G. aucune erreur', not err); pg.close()
     # H. Document d'une version précédente (sans les colonnes du budget de l'État), réglage activé : alerte, complément sans casse, saisie
-    NOUVELLES_B = ['Programme', 'BOP', 'Exercice_fin', 'CP_alloues', 'CP_prevu', 'CP_disponible', 'Reste_a_payer']
+    NOUVELLES_B = ['Programme', 'BOP', 'Pluriannuel', 'Exercice_fin', 'CP_alloues', 'CP_prevu', 'CP_disponible', 'Reste_a_payer']
     t5 = tables_depuis(node('K.schema({})'))
-    for c in NOUVELLES_B: t5['Budgets']['colonnes'].pop(c)
-    for c in ['CP_prevus', 'Exercice']: t5['Budget_lignes']['colonnes'].pop(c)
-    t5['Budgets']['colonnes']['Config_budget'] = {'type': 'Text', 'description': json.dumps({'lolf': True})}
+    t5['Budgets']['colonnes']['Config_budget'] = {'type': 'Text', 'description': json.dumps({'bop': True, 'aecp': True, 'pluri': True})}
     t5['Budgets']['lignes'] = [{'id': 1, 'Intitule': 'Budget ancien', 'Montant_alloue': 2000, 'Communication': 'Non communiqué', 'Exercice': 2026, 'Acces': ['L', 'test@exemple.fr']}]
     t5['Budget_lignes']['lignes'] = [{'id': 1, 'Budget': 1, 'Libelle': 'Achat ancien', 'Nature': 'Dépense', 'Montant_prevu': 500, 'Montant_engage': 500, 'Montant_paye': 100}]
     pg, f, err = ouvrir(b, t5)
     x = texte(f)
-    verifier('H. colonnes du budget de l\'État signalées comme absentes', all(('Budgets.' + c) in x for c in ['Programme', 'BOP', 'CP_alloues', 'Exercice_fin']) and 'Budget_lignes.CP_prevus' in x)
+    verifier('H. colonnes du budget de l\'État signalées comme absentes', all(('Budgets.' + c) in x for c in ['Programme', 'BOP', 'CP_alloues', 'Pluriannuel', 'Exercice_fin']) and 'Budget_lignes.CP_prevus' in x)
     verifier('H. liste utilisable sans les colonnes (vocabulaire AE/CP)', 'AE allouées' in x and 'Budget ancien' in x)
     f.locator('button.bg-lien', has_text='Budget ancien').click(); pg.wait_for_timeout(300)
     x = texte(f)
@@ -161,11 +159,13 @@ with sync_playwright() as p:
     f.get_by_role('button', name='Nouveau budget').click(); pg.wait_for_timeout(200)
     fb = f.locator('form[data-form=budget]')
     fb.locator('input[name=Intitule]').fill('Marché pluriannuel'); fb.locator('input[name=Programme]').fill('999 – Exemple'); fb.locator('input[name=BOP]').fill('999-01')
-    fb.locator('input[name=Exercice]').fill('2026'); fb.locator('input[name=Exercice_fin]').fill('2028')
+    fb.locator('input[name=Exercice]').fill('2026')
+    verifier('H. dernier exercice masqué tant que la case pluriannuel est décochée', not fb.locator('input[name=Exercice_fin]').is_visible())
+    fb.locator('label[for^=fb-pl-]').click(); fb.locator('input[name=Exercice_fin]').fill('2028')
     fb.locator('input[name=Montant_alloue]').fill('90 000'); fb.locator('input[name=CP_alloues]').fill('60 000,5')
     fb.get_by_role('button', name='Enregistrer').click(); pg.wait_for_timeout(500)
     nb = [l for l in doc(pg)['Budgets']['lignes'] if l.get('Intitule') == 'Marché pluriannuel'][0]
-    verifier('H. budget enregistré : programme, BOP, exercices, AE, CP', nb.get('Programme') == '999 – Exemple' and nb.get('BOP') == '999-01' and nb.get('Exercice') == 2026 and nb.get('Exercice_fin') == 2028 and nb.get('Montant_alloue') == 90000 and nb.get('CP_alloues') == 60000.5)
+    verifier('H. budget enregistré : programme, BOP, exercices, AE, CP', nb.get('Programme') == '999 – Exemple' and nb.get('BOP') == '999-01' and nb.get('Exercice') == 2026 and nb.get('Exercice_fin') == 2028 and nb.get('Pluriannuel') is True and nb.get('Montant_alloue') == 90000 and nb.get('CP_alloues') == 60000.5)
     x = texte(f)
     verifier('H. fiche : exercices, programme et BOP affichés', 'Exercices 2026–2028' in x and '999-01' in x and 'Autorisations d\'engagement' in x)
     f.get_by_role('button', name='Ajouter une ligne').click(); pg.wait_for_timeout(200)
@@ -178,5 +178,35 @@ with sync_playwright() as p:
     x = texte(f)
     verifier('H. restes : à engager, CP disponibles, à payer, échéancier', 'restent à payer' in x and 'Échéancier par exercice' in x and '50 000,5' in x.replace('\u202f', ' ').replace('\xa0', ' ') and '80 000' in x.replace('\u202f', ' ').replace('\xa0', ' '))
     verifier('H. aucune erreur', not err); pg.close()
+    # I. Options indépendantes : enveloppe simple, puis plusieurs exercices seuls (case par budget)
+    t6 = tables_depuis(node('K.schema({})')); t6['Budgets']['colonnes']['Config_budget'] = {'type': 'Text', 'description': '{}'}
+    t6['Budgets']['lignes'] = [{'id': 1, 'Intitule': 'Budget simple', 'Montant_alloue': 2000, 'Communication': 'Non communiqué', 'Exercice': 2026, 'Acces': ['L', 'test@exemple.fr']}]
+    t6['Budget_lignes']['lignes'] = [{'id': 1, 'Budget': 1, 'Libelle': 'Achat simple', 'Nature': 'Dépense', 'Montant_prevu': 500, 'Montant_engage': 500, 'Montant_paye': 100}]
+    pg, f, err = ouvrir(b, t6)
+    x = texte(f)
+    verifier('I. sans option : vocabulaire simple, aucune aide AE/CP/BOP', 'Budget simple' in x and 'AE ' not in x and 'BOP' not in x and 'Comprendre' not in x and 'n\'a pas tout' not in x)
+    f.locator('button.bg-lien', has_text='Budget simple').click(); pg.wait_for_timeout(300)
+    f.locator('[data-action=modifier-budget]').click(); pg.wait_for_timeout(200)
+    verifier('I. sans option : formulaire sans programme, CP ni case pluriannuelle', all(f.locator('form[data-form=budget] [name=' + n + ']').count() == 0 for n in ['Programme', 'BOP', 'CP_alloues', 'Pluriannuel', 'Exercice_fin']))
+    verifier('I. sans option : aucune erreur', not err); pg.close()
+    t7 = tables_depuis(node('K.schema({pluri:true})')); t7['Budgets']['colonnes']['Config_budget'] = {'type': 'Text', 'description': json.dumps({'pluri': True})}
+    t7['Budgets']['lignes'] = [{'id': 1, 'Intitule': 'Budget annuel', 'Montant_alloue': 2000, 'Communication': 'Non communiqué', 'Exercice': 2026, 'Acces': ['L', 'test@exemple.fr']},
+                               {'id': 2, 'Intitule': 'Budget sur trois ans', 'Montant_alloue': 3000, 'Communication': 'Non communiqué', 'Exercice': 2026, 'Pluriannuel': True, 'Exercice_fin': 2028, 'Acces': ['L', 'test@exemple.fr']}]
+    t7['Budget_lignes']['lignes'] = [{'id': 1, 'Budget': 1, 'Libelle': 'Ligne annuelle', 'Nature': 'Dépense', 'Montant_prevu': 500, 'Montant_engage': 500, 'Montant_paye': 100, 'Exercice': 2026},
+                                     {'id': 2, 'Budget': 2, 'Libelle': 'Ligne pluriannuelle', 'Nature': 'Dépense', 'Montant_prevu': 900, 'Montant_engage': 900, 'Montant_paye': 100, 'Exercice': 2027}]
+    pg, f, err = ouvrir(b, t7)
+    x = texte(f)
+    verifier('I. plusieurs exercices seuls : pas de vocabulaire AE/CP ni de BOP', 'AE ' not in x and 'CP ' not in x and 'BOP' not in x and 'Exercices' in x and '2026–2028' in x)
+    f.locator('button.bg-lien', has_text='Budget annuel').click(); pg.wait_for_timeout(300)
+    f.get_by_role('button', name='Ajouter une ligne').click(); pg.wait_for_timeout(200)
+    verifier('I. budget annuel : ni exercice par ligne ni échéancier', f.locator('form[data-form=ligne] input[name=Exercice]').count() == 0 and 'Échéancier' not in texte(f))
+    f.get_by_role('button', name='Annuler').first.click(); pg.wait_for_timeout(100)
+    f.get_by_role('button', name='Tous les budgets').click(); pg.wait_for_timeout(200)
+    f.locator('button.bg-lien', has_text='Budget sur trois ans').click(); pg.wait_for_timeout(300)
+    x = texte(f)
+    verifier('I. budget pluriannuel : échéancier sans colonnes CP', 'Échéancier par exercice' in x and 'CP prévus' not in x and 'Exercices 2026–2028' in x)
+    f.get_by_role('button', name='Ajouter une ligne').click(); pg.wait_for_timeout(200)
+    verifier('I. budget pluriannuel : exercice par ligne proposé, pas de CP', f.locator('form[data-form=ligne] input[name=Exercice]').count() == 1 and f.locator('form[data-form=ligne] input[name=CP_prevus]').count() == 0)
+    verifier('I. plusieurs exercices seuls : aucune erreur', not err); pg.close()
     b.close()
 print(f'{ok} OK, {ko} échec(s)'); sys.exit(1 if ko else 0)

@@ -20,19 +20,21 @@ Chaque ligne avance en trois étapes : **prévu** (devis, estimation), **engagé
 
 Alertes : prévu au-delà de l'enveloppe, engagé au-delà de l'enveloppe, enveloppe engagée au-delà d'un seuil réglable (90 % par défaut). Elles portent toujours un texte, jamais une couleur seule.
 
-## Budget de l'État : programme, BOP, AE et CP, plusieurs exercices
+## Budget public : trois options indépendantes
 
-Réglage facultatif, décoché par défaut : *Réglages › Dépenses › Budget de l'État*. Décoché, le suivi reste celui d'une enveloppe simple (prévu, engagé, payé) et rien ne change dans les documents existants. Coché, le widget adopte le vocabulaire et les calculs d'un budget public :
+Rien n'est coché par défaut : le suivi est alors celui d'une enveloppe simple (prévu, engagé, payé). Dans *Réglages › Dépenses*, trois options se cochent séparément, selon le contexte. Si une option demande des colonnes absentes du document, le widget le signale et propose de les ajouter, sans rien renommer ni supprimer.
 
-| Notion | Ce que fait le widget |
+| Option | Ce qu'elle ajoute |
 | --- | --- |
-| **Programme et BOP** | Chaque budget porte un programme et un BOP (budget opérationnel de programme), en texte libre. La liste se filtre par BOP et se recherche par BOP ou programme ; une **synthèse par BOP** totalise les budgets de l'équipe (AE, CP, restes) |
-| **AE et CP** | Le *montant alloué* devient les **AE allouées** (autorisations d'engagement). Les **CP alloués** (crédits de paiement) s'ajoutent ; vides ou à 0, ils sont égaux aux AE, comme pour un budget annuel simple. Sur chaque ligne : AE prévues, AE engagées, **CP prévus** (échéancier) et CP payés |
-| **Restes** | *Reste à engager* (AE allouées − AE engagées), *CP disponibles* (CP alloués − CP payés) et *reste à payer* (engagé − payé) |
-| **Pluriannualité** | Un budget a un premier et un dernier exercice. Chaque ligne porte un **exercice** (d'engagement pour les AE, de paiement pour les CP) : la fiche affiche l'**échéancier par exercice** (AE engagées, CP prévus, CP payés, CP restant à payer). Un engagement qui se paie sur plusieurs années s'écrit en une ligne par exercice |
-| **Alertes** | AE engagées ou prévues au-delà des AE allouées ; CP prévus ou payés au-delà des CP alloués ; reste à payer au-delà des CP disponibles (simple information pour un budget pluriannuel, alerte s'il ne court que sur un exercice) |
+| **Programme et BOP** | Un programme et un BOP (budget opérationnel de programme) sur chaque budget, un filtre et une recherche par BOP, et une synthèse par BOP |
+| **AE et CP distincts** | Le montant alloué devient les AE allouées (autorisations d'engagement) ; les CP alloués (crédits de paiement) s'ajoutent, vides ou à 0 ils sont égaux aux AE. Sur chaque ligne : AE prévues, AE engagées, CP prévus et CP payés. Calcul du reste à engager (AE), des CP disponibles et du reste à payer, avec alertes de dépassement |
+| **Budgets sur plusieurs exercices** | Une case « Budget pluriannuel » sur chaque budget. Cochée : dernier exercice (facultatif), exercice de chaque ligne et échéancier par exercice. Décochée : rien de cela n'apparaît |
 
-La communication publique ne change pas : le montant communiqué est l'enveloppe d'AE, la part réalisée est le payé. Les colonnes ajoutées (`Programme`, `BOP`, `Exercice_fin`, `CP_alloues`, `CP_disponible`, `Reste_a_payer`) sont masquées hors de l'équipe par les règles d'accès proposées, comme les autres montants.
+Les options se combinent librement : un projet interne peut n'utiliser que les exercices multiples, une direction financière tout cocher. Un engagement qui se paie sur plusieurs années s'écrit en une ligne par exercice (l'engagé sur l'exercice d'engagement, les CP prévus et payés sur chaque exercice de paiement).
+
+**Aide en clair.** Les sigles (AE, CP, BOP) portent leur explication au survol, les champs de saisie une courte définition, et un encart « Comprendre ces termes » donne tout le vocabulaire avec un exemple chiffré. La même page figure dans les réglages.
+
+La communication publique ne change pas : le montant communiqué est l'enveloppe (les AE), la part réalisée est le payé. Les colonnes ajoutées sont masquées hors de l'équipe par les règles d'accès proposées, comme les autres montants.
 
 ## Trois niveaux de communication
 
@@ -115,10 +117,11 @@ Le widget **vérifie sans compte** ce que lit un visiteur et alerte si le détai
 | `Projet` | Référence `Projets` | Seulement si le document a une table `Projets` (grist-projet) |
 | `Volet` | Référence `Volets` | Seulement si le document a une table `Volets` (grist-projet) |
 | `Exercice` | Entier | Année budgétaire (premier exercice d'un budget pluriannuel) |
-| `Exercice_fin` | Entier | Dernier exercice d'un budget pluriannuel (vide : un seul exercice) |
-| `Programme`, `BOP` | Texte | Programme et budget opérationnel de programme (réglage *Budget de l'État*) |
-| `Montant_alloue` | Numérique (€) | Enveloppe disponible ; les autorisations d'engagement (AE) avec le réglage *Budget de l'État* |
-| `CP_alloues` | Numérique (€) | Crédits de paiement alloués, tous exercices confondus ; vide ou 0 : égaux au montant alloué |
+| `Pluriannuel` | Booléen | Budget sur plusieurs exercices (option *Budgets sur plusieurs exercices*) |
+| `Exercice_fin` | Entier | Dernier exercice d'un budget pluriannuel, facultatif (même option) |
+| `Programme`, `BOP` | Texte | Programme et budget opérationnel de programme (option *Programme et BOP*) |
+| `Montant_alloue` | Numérique (€) | Enveloppe disponible ; les autorisations d'engagement (AE) avec l'option *AE et CP distincts* |
+| `CP_alloues` | Numérique (€) | Option AE et CP : crédits de paiement alloués, tous exercices confondus ; vide ou 0 : égaux au montant alloué |
 | `Gestionnaires` | Texte | Adresses de courriel de l'équipe, une par ligne |
 | `Communication` | Choix | Non communiqué, Montant global, Montant et répartition |
 | `Message_public` | Texte | Phrase affichée avec le budget communiqué |
@@ -143,9 +146,9 @@ Le widget **vérifie sans compte** ce que lit un visiteur et alerte si le détai
 | `Libelle` | Texte | Objet de la dépense ou de la recette |
 | `Nature` | Choix | Dépense ou Recette |
 | `Categorie` | Choix | Catégories réglées |
-| `Montant_prevu`, `Montant_engage`, `Montant_paye` | Numérique (€) | Les trois étapes (AE prévues, AE engagées et CP payés avec le réglage *Budget de l'État*) |
-| `CP_prevus` | Numérique (€) | Paiements prévus sur la ligne (échéancier) |
-| `Exercice` | Entier | Exercice de la ligne : d'engagement pour les AE, de paiement pour les CP |
+| `Montant_prevu`, `Montant_engage`, `Montant_paye` | Numérique (€) | Les trois étapes (AE prévues, AE engagées et CP payés avec l'option *AE et CP distincts*) |
+| `CP_prevus` | Numérique (€) | Option AE et CP : paiements prévus sur la ligne (échéancier) |
+| `Exercice` | Entier | Option plusieurs exercices : exercice de la ligne (d'engagement pour les AE, de paiement pour les CP) |
 | `Date`, `Tiers`, `Reference` | Date, texte | Date, fournisseur ou financeur, pièce (devis, bon de commande, facture) |
 | `Annule` | Booléen | Ligne gardée pour mémoire, hors des totaux |
 | `Notes`, `Cree_par` | Texte | Notes, auteur |
