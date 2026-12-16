@@ -8,6 +8,8 @@
  * Trois vues : la liste des budgets, la fiche d'un budget (pour son équipe) et la communication (ce que voit le public :
  * montant, réalisé, répartition par catégorie si le budget le permet, jamais le détail des lignes).
  * Les règles d'accès proposées (Réglages › Données) réservent le détail à l'équipe du budget.
+ * Réglage « Budget de l'État » (Réglages › Dépenses) : programme et BOP, autorisations d'engagement (AE) et crédits de paiement (CP),
+ * restes (à engager en AE, disponible en CP, à payer), budgets sur plusieurs exercices avec échéancier par exercice.
  *
  * Hors de Grist (page ouverte directement), il charge des données fictives.
  */
@@ -24,7 +26,7 @@
   var reglages = {};
   var meta = { tables: [], colonnes: [], colConfig: false, memosACL: null };
   var data = { Budgets: [], Budget_lignes: [], Projets: [], Volets: [] };
-  var etat = { vue: 'liste', budget: null, filtres: { exercice: '', projet: '', recherche: '' }, edition: null, ligne: null, confirmer: null, alerte: null, aclLisible: false, filtreLignes: '' };
+  var etat = { vue: 'liste', budget: null, filtres: { exercice: '', projet: '', bop: '', recherche: '' }, edition: null, ligne: null, confirmer: null, alerte: null, aclLisible: false, filtreLignes: '' };
   var app = document.getElementById('bg-app');
 
   // ---------------------------------------------------------------------------
@@ -63,6 +65,10 @@
   }
   function colonne(t, c) { return colonnesDe(t).filter(function (x) { return x.colId === c; })[0] || null; }
   function aColonne(t, c) { return !!colonne(t, c); }
+  // Budget de l'État : champs, colonnes et vocabulaire propres (programme, BOP, AE, CP, exercices). Un champ n'est proposé que si sa colonne existe.
+  function lolf() { return C.lolf === true; }
+  function champBudget(col) { return lolf() && (DEMO || aColonne('Budgets', col)); }
+  function champLigne(col) { return lolf() && (DEMO || aColonne('Budget_lignes', col)); }
   function avecProjet() { return DEMO || aTable('Projets'); }
   function avecVolet() { return DEMO || aTable('Volets'); }
 
@@ -76,6 +82,7 @@
     C = Object.assign({}, K.DEFAUTS, reglages);
     if (!Array.isArray(C.categories) || !C.categories.length) C.categories = K.DEFAUTS.categories.slice();
     C.seuil = num(C.seuil) || K.DEFAUTS.seuil;
+    C.lolf = reglages.lolf === true;
     var page = Object.assign({ marque: 'République\nfrançaise', titre: 'Budgets', pied: { accessibilite: '' } }, reglages.page || {});
     if (window.PageDSFR) {
       var cible = window.PageDSFR.appliquer(page, { entete: document.getElementById('entete'), pied: document.getElementById('pied'), accueil: '#' });
@@ -109,7 +116,7 @@
         var p = projet(b.Projet); b.Projet_nom = p && p.Visibilite !== 'Restreint' ? p.Titre : '';
       });
       meta.colConfig = true;
-      appliquerReglages({ page: { titre: 'Budgets', sousTitre: 'Démonstration' } });
+      appliquerReglages(Object.assign({ page: { titre: 'Budgets', sousTitre: 'Démonstration' } }, j.reglages || {}));
     });
   }
 
@@ -159,12 +166,17 @@
     var l = (data.Budgets || []).map(function (b) { return b.Exercice; }).filter(Boolean);
     return l.filter(function (x, i) { return l.indexOf(x) === i; }).sort(function (a, b) { return b - a; });
   }
+  function bops() {
+    var l = (data.Budgets || []).map(function (b) { return String(b.BOP || '').trim(); }).filter(Boolean);
+    return l.filter(function (x, i) { return l.indexOf(x) === i; }).sort(function (a, b) { return a.localeCompare(b, 'fr'); });
+  }
   function budgetsFiltres() {
     var f = etat.filtres, q = f.recherche.trim().toLowerCase();
     return (data.Budgets || []).filter(function (b) {
       if (f.exercice && String(b.Exercice) !== String(f.exercice)) return false;
       if (f.projet && String(num(b.Projet)) !== String(f.projet)) return false;
-      if (q && (String(b.Intitule || '') + ' ' + nomProjet(b) + ' ' + nomVolet(b)).toLowerCase().indexOf(q) < 0) return false;
+      if (f.bop && String(b.BOP || '').trim() !== f.bop) return false;
+      if (q && (String(b.Intitule || '') + ' ' + nomProjet(b) + ' ' + nomVolet(b) + ' ' + String(b.BOP || '') + ' ' + String(b.Programme || '')).toLowerCase().indexOf(q) < 0) return false;
       return true;
     }).sort(function (a, b) { return (num(b.Exercice) - num(a.Exercice)) || String(a.Intitule || '').localeCompare(String(b.Intitule || ''), 'fr'); });
   }
@@ -236,15 +248,20 @@
   // Jauge : part engagée et part payée de l'enveloppe. Les valeurs sont toujours écrites en texte à côté.
   function jauge(t) {
     if (!(t.alloue > 0)) return '<p class="bg-gris fr-text--sm">Aucun montant alloué.</p>';
-    var e = Math.min(100, Math.round(100 * t.engage / t.alloue)), p = Math.min(100, Math.round(100 * t.paye / t.alloue));
+    var e = Math.min(100, Math.round(100 * t.engage / t.alloue)), p = Math.min(100, Math.round(100 * t.paye / (lolf() ? (t.cpAlloues || t.alloue) : t.alloue)));
     return '<div class="bg-jauge" aria-hidden="true"><span class="bg-jauge__engage" style="width:' + e + '%"></span><span class="bg-jauge__paye" style="width:' + p + '%"></span></div>' +
-      '<p class="fr-text--xs bg-gris bg-jauge__texte">Payé ' + pct(t.taux) + ' · engagé ' + pct(t.tauxEngage) + ' de l\'enveloppe</p>';
+      '<p class="fr-text--xs bg-gris bg-jauge__texte">' + (lolf() ? 'Engagé ' + pct(t.tauxEngage) + ' des AE · payé ' + pct(t.tauxCp) + ' des CP' : 'Payé ' + pct(t.taux) + ' · engagé ' + pct(t.tauxEngage) + ' de l\'enveloppe') + '</p>';
   }
-  function alertesBudget(t) {
+  function alertesBudget(t, b) {
     var a = [];
-    if (t.depasseEngage) a.push(badge('Engagé au-delà de l\'enveloppe', 'error'));
-    else if (t.depassePrevu) a.push(badge('Prévu au-delà de l\'enveloppe', 'warning'));
-    else if (t.tauxEngage !== null && t.tauxEngage * 100 >= C.seuil) a.push(badge('Enveloppe engagée à ' + pct(t.tauxEngage), 'warning'));
+    if (t.depasseEngage) a.push(badge(lolf() ? 'AE engagées au-delà des AE allouées' : 'Engagé au-delà de l\'enveloppe', 'error'));
+    else if (t.depassePrevu) a.push(badge(lolf() ? 'AE prévues au-delà des AE allouées' : 'Prévu au-delà de l\'enveloppe', 'warning'));
+    else if (t.tauxEngage !== null && t.tauxEngage * 100 >= C.seuil) a.push(badge((lolf() ? 'AE engagées à ' : 'Enveloppe engagée à ') + pct(t.tauxEngage), 'warning'));
+    if (lolf()) {
+      if (t.depasseCp) a.push(badge('CP payés au-delà des CP alloués', 'error'));
+      else if (t.depasseCpPrevus) a.push(badge('CP prévus au-delà des CP alloués', 'warning'));
+      if (t.nonCouvert) a.push(badge(K.pluriannuel(b) ? 'Reste à payer sur les exercices suivants' : 'Reste à payer non couvert par les CP', K.pluriannuel(b) ? 'info' : 'warning'));
+    }
     return a.join(' ');
   }
   function badgeCommunication(b) {
@@ -277,45 +294,72 @@
 
   // --- Liste des budgets -------------------------------------------------------
 
+  // Montants d'une ligne de la liste : budgets de l'équipe (calculés sur les lignes) ou informations publiques.
+  function tableauBudgets(bs) {
+    var L = lolf();
+    var h = '<div class="fr-table fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Budgets</caption><thead><tr>' +
+      '<th scope="col">Budget</th><th scope="col">' + (L ? 'Exercices' : 'Exercice') + '</th><th scope="col" class="bg-num">' + (L ? 'AE allouées' : 'Alloué') + '</th><th scope="col" class="bg-num">' + (L ? 'AE engagées' : 'Engagé') + '</th>' +
+      (L ? '<th scope="col" class="bg-num">CP alloués</th><th scope="col" class="bg-num">CP payés</th>' : '<th scope="col" class="bg-num">Payé</th>') + '<th scope="col">Consommation</th></tr></thead><tbody>';
+    bs.forEach(function (b) {
+      var rattache = [L ? (b.BOP || b.Programme || '') : '', nomProjet(b), nomVolet(b)].filter(Boolean).join(' › ');
+      var exo = L ? K.exercicesDe(b) : (b.Exercice || '');
+      var nom = '<button type="button" class="bg-lien" data-fiche="' + b.id + '">' + esc(b.Intitule || 'Budget sans intitulé') + '</button>' + (rattache ? '<br><span class="fr-text--xs bg-gris">' + esc(rattache) + '</span>' : '');
+      if (!membre(b)) {
+        var c = K.communication(b, null);
+        h += '<tr><td>' + nom + '<br>' + badge('Informations publiques', '') + '</td><td>' + esc(exo) + '</td><td class="bg-num">' + (c ? euros(c.montant) : '—') + '</td><td class="bg-num">—</td>' +
+          (L ? '<td class="bg-num">—</td>' : '') + '<td class="bg-num">' + (c ? euros(c.realise) : '—') + '</td><td>' + (c ? pct(c.taux) + ' réalisé' : '') + '</td></tr>';
+        return;
+      }
+      var t = K.totaux(b, lignesDu(b));
+      h += '<tr><td>' + nom + '<br>' + badgeCommunication(b) + ' ' + alertesBudget(t, b) + '</td><td>' + esc(exo) + (L && K.pluriannuel(b) ? '<br>' + badge('Pluriannuel', 'blue-ecume') : '') + '</td><td class="bg-num">' + euros(t.alloue) + '</td><td class="bg-num">' + euros(t.engage) + '</td>' +
+        (L ? '<td class="bg-num">' + euros(t.cpAlloues) + '</td>' : '') + '<td class="bg-num">' + euros(t.paye) + '</td><td class="bg-cellule-jauge">' + jauge(t) + '</td></tr>';
+    });
+    return h + '</tbody></table></div></div></div></div>';
+  }
+  // Synthèse par BOP des budgets dont la personne fait partie de l'équipe : AE, CP et restes.
+  function syntheseBop(lisibles) {
+    var g = K.parBop(lisibles, lignesDu);
+    if (!g.some(function (x) { return x.bop; })) return '';
+    return '<section class="bg-bloc"><h2 class="fr-h5">Synthèse par BOP</h2><div class="fr-table fr-table--sm fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Synthèse par BOP</caption><thead><tr>' +
+      '<th scope="col">BOP</th><th scope="col" class="bg-num">Budgets</th><th scope="col" class="bg-num">AE allouées</th><th scope="col" class="bg-num">AE engagées</th><th scope="col" class="bg-num">Reste à engager</th>' +
+      '<th scope="col" class="bg-num">CP alloués</th><th scope="col" class="bg-num">CP payés</th><th scope="col" class="bg-num">CP disponibles</th><th scope="col" class="bg-num">Reste à payer</th></tr></thead><tbody>' +
+      g.map(function (x) {
+        return '<tr><td>' + (x.bop ? esc(x.bop) : '<span class="bg-gris">Sans BOP</span>') + (x.programme ? '<br><span class="fr-text--xs bg-gris">' + esc(x.programme) + '</span>' : '') + '</td><td class="bg-num">' + x.budgets + '</td>' +
+          '<td class="bg-num">' + euros(x.alloue) + '</td><td class="bg-num">' + euros(x.engage) + '</td><td class="bg-num' + (x.reste < 0 ? ' bg-rouge' : '') + '">' + euros(x.reste) + '</td>' +
+          '<td class="bg-num">' + euros(x.cpAlloues) + '</td><td class="bg-num">' + euros(x.paye) + '</td><td class="bg-num' + (x.disponibleCp < 0 ? ' bg-rouge' : '') + '">' + euros(x.disponibleCp) + '</td><td class="bg-num">' + euros(x.restePayer) + '</td></tr>';
+      }).join('') + '</tbody></table></div></div></div></div></section>';
+  }
+
   function vueListe() {
-    var bs = budgetsFiltres(), lisibles = bs.filter(membre);
-    var tot = lisibles.reduce(function (s, b) { var t = K.totaux(b, lignesDu(b)); s.alloue += t.alloue; s.engage += t.engage; s.paye += t.paye; return s; }, { alloue: 0, engage: 0, paye: 0 });
-    var ex = exercices(), projets = (data.Projets || []).filter(function (p) { return (data.Budgets || []).some(function (b) { return num(b.Projet) === p.id; }); });
+    var bs = budgetsFiltres(), lisibles = bs.filter(membre), L = lolf();
+    var tot = lisibles.reduce(function (s, b) { var t = K.totaux(b, lignesDu(b)); s.alloue += t.alloue; s.engage += t.engage; s.paye += t.paye; s.cpAlloues += t.cpAlloues; return s; }, { alloue: 0, engage: 0, paye: 0, cpAlloues: 0 });
+    var ex = exercices(), projets = (data.Projets || []).filter(function (p) { return (data.Budgets || []).some(function (b) { return num(b.Projet) === p.id; }); }), lb = L ? bops() : [];
     var h = '<div class="bg-titre-ligne"><h1 class="fr-h3">Budgets</h1>' +
       '<button type="button" class="fr-btn fr-icon-add-line fr-btn--icon-left gp-ecriture" data-action="nouveau-budget">Nouveau budget</button></div>';
     if (etat.edition === 'nouveau') h += formulaireBudget(null);
     h += '<div class="bg-filtres">' +
-      '<div class="fr-input-group"><label class="fr-label" for="bg-recherche">Rechercher</label><input class="fr-input" id="bg-recherche" data-filtre="recherche" value="' + esc(etat.filtres.recherche) + '" placeholder="Intitulé, projet, volet"></div>' +
+      '<div class="fr-input-group"><label class="fr-label" for="bg-recherche">Rechercher</label><input class="fr-input" id="bg-recherche" data-filtre="recherche" value="' + esc(etat.filtres.recherche) + '" placeholder="' + (L ? 'Intitulé, BOP, programme, projet, volet' : 'Intitulé, projet, volet') + '"></div>' +
       '<div class="fr-select-group"><label class="fr-label" for="bg-f-ex">Exercice</label><select class="fr-select" id="bg-f-ex" data-filtre="exercice"><option value="">Tous</option>' +
         ex.map(function (x) { return '<option value="' + esc(x) + '"' + (String(x) === String(etat.filtres.exercice) ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
+      (lb.length ? '<div class="fr-select-group"><label class="fr-label" for="bg-f-bop">BOP</label><select class="fr-select" id="bg-f-bop" data-filtre="bop"><option value="">Tous</option>' +
+        lb.map(function (x) { return '<option value="' + esc(x) + '"' + (x === etat.filtres.bop ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>' : '') +
       (projets.length ? '<div class="fr-select-group"><label class="fr-label" for="bg-f-pr">Projet</label><select class="fr-select" id="bg-f-pr" data-filtre="projet"><option value="">Tous</option>' +
         projets.map(function (p) { return '<option value="' + p.id + '"' + (String(p.id) === String(etat.filtres.projet) ? ' selected' : '') + '>' + esc(p.Titre || 'Projet sans titre') + '</option>'; }).join('') + '</select></div>' : '') +
       '</div>';
     if (lisibles.length) {
-      h += '<ul class="bg-chiffres">' + chiffre(euros(tot.alloue), 'alloués') + chiffre(euros(tot.engage), 'engagés') + chiffre(euros(tot.paye), 'payés') +
-        chiffre(euros(Math.round((tot.alloue - tot.engage) * 100) / 100), 'restent à engager', tot.engage > tot.alloue ? 'rouge' : '') + '</ul>';
+      var reste = Math.round((tot.alloue - tot.engage) * 100) / 100, dispo = Math.round((tot.cpAlloues - tot.paye) * 100) / 100;
+      h += L ? '<ul class="bg-chiffres">' + chiffre(euros(tot.alloue), 'AE allouées') + chiffre(euros(tot.engage), 'AE engagées') + chiffre(euros(reste), 'restent à engager (AE)', reste < 0 ? 'rouge' : '') +
+          chiffre(euros(tot.cpAlloues), 'CP alloués') + chiffre(euros(tot.paye), 'CP payés') + chiffre(euros(dispo), 'CP disponibles', dispo < 0 ? 'rouge' : '') + '</ul>'
+        : '<ul class="bg-chiffres">' + chiffre(euros(tot.alloue), 'alloués') + chiffre(euros(tot.engage), 'engagés') + chiffre(euros(tot.paye), 'payés') +
+          chiffre(euros(reste), 'restent à engager', tot.engage > tot.alloue ? 'rouge' : '') + '</ul>';
       if (lisibles.length < bs.length) h += '<p class="fr-text--xs bg-gris">Totaux des ' + lisibles.length + ' budgets dont vous faites partie de l\'équipe. Les autres ne montrent que ce qu\'ils communiquent.</p>';
+      if (L) h += syntheseBop(lisibles);
     }
     if (!bs.length) {
       h += '<p class="bg-vide">' + ((data.Budgets || []).length ? 'Aucun budget ne correspond aux filtres.' : 'Aucun budget pour l\'instant. Créez le premier avec « Nouveau budget ».') + '</p>';
       return h;
     }
-    h += '<div class="fr-table fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Budgets</caption><thead><tr>' +
-      '<th scope="col">Budget</th><th scope="col">Exercice</th><th scope="col" class="bg-num">Alloué</th><th scope="col" class="bg-num">Engagé</th><th scope="col" class="bg-num">Payé</th><th scope="col">Consommation</th></tr></thead><tbody>';
-    bs.forEach(function (b) {
-      var rattache = [nomProjet(b), nomVolet(b)].filter(Boolean).join(' › ');
-      if (!membre(b)) {
-        var c = K.communication(b, null);
-        h += '<tr><td><button type="button" class="bg-lien" data-fiche="' + b.id + '">' + esc(b.Intitule || 'Budget sans intitulé') + '</button>' + (rattache ? '<br><span class="fr-text--xs bg-gris">' + esc(rattache) + '</span>' : '') +
-          '<br>' + badge('Informations publiques', '') + '</td><td>' + esc(b.Exercice || '') + '</td><td class="bg-num">' + (c ? euros(c.montant) : '—') + '</td><td class="bg-num">—</td><td class="bg-num">' + (c ? euros(c.realise) : '—') + '</td><td>' + (c ? pct(c.taux) + ' réalisé' : '') + '</td></tr>';
-        return;
-      }
-      var t = K.totaux(b, lignesDu(b));
-      h += '<tr><td><button type="button" class="bg-lien" data-fiche="' + b.id + '">' + esc(b.Intitule || 'Budget sans intitulé') + '</button>' + (rattache ? '<br><span class="fr-text--xs bg-gris">' + esc(rattache) + '</span>' : '') +
-        '<br>' + badgeCommunication(b) + ' ' + alertesBudget(t) + '</td><td>' + esc(b.Exercice || '') + '</td><td class="bg-num">' + euros(t.alloue) + '</td><td class="bg-num">' + euros(t.engage) + '</td><td class="bg-num">' + euros(t.paye) + '</td>' +
-        '<td class="bg-cellule-jauge">' + jauge(t) + '</td></tr>';
-    });
-    return h + '</tbody></table></div></div></div></div>';
+    return h + tableauBudgets(bs);
   }
 
   // --- Formulaire d'un budget -----------------------------------------------------
@@ -329,16 +373,23 @@
     var id = b ? b.id : 'n', v = b || { Exercice: anneeCourante(), Communication: K.COMMUNICATION[0] };
     var h = '<form class="bg-formulaire" data-form="budget" data-id="' + (b ? b.id : '') + '"><h2 class="fr-h5">' + (b ? 'Modifier le budget' : 'Nouveau budget') + '</h2>' +
       '<div class="bg-deux"><div class="fr-input-group"><label class="fr-label" for="fb-int-' + id + '">Intitulé</label><input class="fr-input" id="fb-int-' + id + '" name="Intitule" required value="' + esc(v.Intitule || '') + '"' + (b ? '' : ' data-focus') + '></div>' +
-      '<div class="fr-input-group"><label class="fr-label" for="fb-ex-' + id + '">Exercice</label><input class="fr-input" type="number" min="2000" max="2100" id="fb-ex-' + id + '" name="Exercice" value="' + esc(v.Exercice || '') + '"></div></div>';
+      '<div class="fr-input-group"><label class="fr-label" for="fb-ex-' + id + '">' + (lolf() ? 'Premier exercice' : 'Exercice') + '</label><input class="fr-input" type="number" min="2000" max="2100" id="fb-ex-' + id + '" name="Exercice" value="' + esc(v.Exercice || '') + '"></div></div>';
+    if (champBudget('Programme') || champBudget('BOP')) {
+      h += '<div class="bg-deux">' + (champBudget('Programme') ? '<div class="fr-input-group"><label class="fr-label" for="fb-pg-' + id + '">Programme<span class="fr-hint-text">Numéro et intitulé du programme budgétaire.</span></label><input class="fr-input" id="fb-pg-' + id + '" name="Programme" value="' + esc(v.Programme || '') + '"></div>' : '') +
+        (champBudget('BOP') ? '<div class="fr-input-group"><label class="fr-label" for="fb-bop-' + id + '">BOP<span class="fr-hint-text">Budget opérationnel de programme : code et intitulé.</span></label><input class="fr-input" id="fb-bop-' + id + '" name="BOP" list="fb-bops" value="' + esc(v.BOP || '') + '"><datalist id="fb-bops">' + bops().map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' : '') + '</div>';
+    }
+    if (champBudget('Exercice_fin')) h += '<div class="bg-deux"><div class="fr-input-group"><label class="fr-label" for="fb-ef-' + id + '">Dernier exercice<span class="fr-hint-text">Pour un budget sur plusieurs années. Vide : un seul exercice.</span></label><input class="fr-input" type="number" min="2000" max="2100" id="fb-ef-' + id + '" name="Exercice_fin" value="' + esc(v.Exercice_fin || '') + '"></div><div></div></div>';
     if (avecProjet() && (data.Projets || []).length) {
       h += '<div class="bg-deux"><div class="fr-select-group"><label class="fr-label" for="fb-pr-' + id + '">Projet<span class="fr-hint-text">Les porteurs du projet font partie de l\'équipe du budget.</span></label><select class="fr-select" id="fb-pr-' + id + '" name="Projet" data-projet-volets="fb-vo-' + id + '"><option value="">Aucun</option>' +
         (data.Projets || []).map(function (p) { return '<option value="' + p.id + '"' + (num(v.Projet) === p.id ? ' selected' : '') + '>' + esc(p.Titre || 'Projet sans titre') + '</option>'; }).join('') + '</select></div>';
       if (avecVolet() && (data.Volets || []).length) h += '<div class="fr-select-group"><label class="fr-label" for="fb-vo-' + id + '">Volet du projet<span class="fr-hint-text">Les responsables du volet font partie de l\'équipe du budget.</span></label><select class="fr-select" id="fb-vo-' + id + '" name="Volet">' + optionsVolets(v.Projet, v.Volet) + '</select></div>';
       h += '</div>';
     }
-    h += '<div class="bg-deux"><div class="fr-input-group"><label class="fr-label" for="fb-mt-' + id + '">Montant alloué (€)<span class="fr-hint-text">L\'enveloppe disponible pour ce budget.</span></label><input class="fr-input" inputmode="decimal" id="fb-mt-' + id + '" name="Montant_alloue" value="' + esc(v.Montant_alloue == null ? '' : v.Montant_alloue) + '"></div>' +
-      '<div class="fr-input-group"><label class="fr-label" for="fb-ge-' + id + '">Gestionnaires<span class="fr-hint-text">Adresses de courriel, une par ligne. Vous en faites partie d\'office' + (b ? ' si vous avez créé ce budget' : '') + '.</span></label><textarea class="fr-input" rows="2" id="fb-ge-' + id + '" name="Gestionnaires">' + esc(v.Gestionnaires || '') + '</textarea></div></div>' +
-      '<fieldset class="fr-fieldset"><legend class="fr-fieldset__legend fr-text--regular">Communication<span class="fr-hint-text">Ce que voient les personnes hors de l\'équipe et la page publique. Les lignes ne sont jamais montrées.</span></legend>' +
+    var champMt = '<div class="fr-input-group"><label class="fr-label" for="fb-mt-' + id + '">' + (lolf() ? 'AE allouées (€)' : 'Montant alloué (€)') + '<span class="fr-hint-text">' + (lolf() ? 'Autorisations d\'engagement : l\'enveloppe que ce budget peut engager, tous exercices confondus.' : 'L\'enveloppe disponible pour ce budget.') + '</span></label><input class="fr-input" inputmode="decimal" id="fb-mt-' + id + '" name="Montant_alloue" value="' + esc(v.Montant_alloue == null ? '' : v.Montant_alloue) + '"></div>';
+    var champCp = champBudget('CP_alloues') ? '<div class="fr-input-group"><label class="fr-label" for="fb-cp-' + id + '">CP alloués (€)<span class="fr-hint-text">Crédits de paiement : ce qui peut être payé. Vide : égaux aux AE.</span></label><input class="fr-input" inputmode="decimal" id="fb-cp-' + id + '" name="CP_alloues" value="' + esc(v.CP_alloues ? v.CP_alloues : '') + '"></div>' : '';
+    var champGe = '<div class="fr-input-group"><label class="fr-label" for="fb-ge-' + id + '">Gestionnaires<span class="fr-hint-text">Adresses de courriel, une par ligne. Vous en faites partie d\'office' + (b ? ' si vous avez créé ce budget' : '') + '.</span></label><textarea class="fr-input" rows="2" id="fb-ge-' + id + '" name="Gestionnaires">' + esc(v.Gestionnaires || '') + '</textarea></div>';
+    h += champCp ? '<div class="bg-deux">' + champMt + champCp + '</div><div class="bg-deux">' + champGe + '<div></div></div>' : '<div class="bg-deux">' + champMt + champGe + '</div>';
+    h +=       '<fieldset class="fr-fieldset"><legend class="fr-fieldset__legend fr-text--regular">Communication<span class="fr-hint-text">Ce que voient les personnes hors de l\'équipe et la page publique. Les lignes ne sont jamais montrées.</span></legend>' +
       K.COMMUNICATION.map(function (c, i) {
         var aide = ['Le budget n\'apparaît qu\'à son équipe.', 'Le montant alloué et la part payée.', 'Le montant, la part payée et la répartition prévue par catégorie.'][i];
         return '<div class="fr-fieldset__element"><div class="fr-radio-group"><input type="radio" id="fb-co' + i + '-' + id + '" name="Communication" value="' + esc(c) + '"' + ((v.Communication || K.COMMUNICATION[0]) === c ? ' checked' : '') + '><label class="fr-label" for="fb-co' + i + '-' + id + '">' + esc(c) + '<span class="fr-hint-text">' + aide + '</span></label></div></div>';
@@ -353,6 +404,10 @@
     var o = { Intitule: String(g('Intitule') || '').trim(), Exercice: num(g('Exercice')) || null, Montant_alloue: montantSaisi(g('Montant_alloue')),
       Gestionnaires: String(g('Gestionnaires') || '').trim(), Message_public: String(g('Message_public') || '').trim(), Notes: String(g('Notes') || '').trim() };
     var co = f.querySelector('input[name="Communication"]:checked'); o.Communication = co ? co.value : K.COMMUNICATION[0];
+    if (f.elements.Programme) o.Programme = String(g('Programme') || '').trim();
+    if (f.elements.BOP) o.BOP = String(g('BOP') || '').trim();
+    if (f.elements.Exercice_fin) o.Exercice_fin = num(g('Exercice_fin')) || null;
+    if (f.elements.CP_alloues) o.CP_alloues = montantSaisi(g('CP_alloues'));
     if (f.elements.Projet) o.Projet = num(g('Projet')) || 0;
     if (f.elements.Volet) o.Volet = num(g('Volet')) || 0;
     if (!DEMO) Object.keys(o).forEach(function (k) { if (!aColonne('Budgets', k)) delete o[k]; });
@@ -364,7 +419,7 @@
   function vueFiche(b) {
     var retour = '<p class="fr-mb-2w"><button type="button" class="fr-link fr-icon-arrow-left-line fr-link--icon-left" data-vue="liste">Tous les budgets</button></p>';
     var rattache = [nomProjet(b), nomVolet(b)].filter(Boolean).join(' › ');
-    var h = retour + '<div class="bg-titre-ligne"><div><h1 class="fr-h3 fr-mb-1v">' + esc(b.Intitule || 'Budget sans intitulé') + '</h1><p class="bg-gris">' + esc([rattache, b.Exercice ? 'Exercice ' + b.Exercice : ''].filter(Boolean).join(' · ')) + '</p></div>';
+    var h = retour + '<div class="bg-titre-ligne"><div><h1 class="fr-h3 fr-mb-1v">' + esc(b.Intitule || 'Budget sans intitulé') + '</h1><p class="bg-gris">' + esc([rattache, (lolf() ? [b.Programme, b.BOP].filter(Boolean).join(' › ') : ''), b.Exercice ? (K.pluriannuel(b) ? 'Exercices ' + K.exercicesDe(b) : 'Exercice ' + b.Exercice) : ''].filter(Boolean).join(' · ')) + '</p></div>';
     if (!membre(b)) {
       h += '</div><div class="fr-callout fr-mb-3w"><p class="fr-callout__text">Vous ne faites pas partie de l\'équipe de ce budget : seules ses informations publiques sont visibles.</p></div>';
       var c = K.communication(b, null);
@@ -379,13 +434,28 @@
     }
     if (etat.edition === b.id) h += formulaireBudget(b);
     var ls = lignesDu(b), t = K.totaux(b, ls);
-    h += '<p>' + badgeCommunication(b) + ' ' + alertesBudget(t) + '</p>';
-    h += '<ul class="bg-chiffres">' + chiffre(euros(t.alloue), 'alloués') + chiffre(euros(t.prevu), 'prévus', t.depassePrevu ? 'orange' : '') + chiffre(euros(t.engage), 'engagés', t.depasseEngage ? 'rouge' : '') +
-      chiffre(euros(t.paye), 'payés') + chiffre(euros(t.reste), 'restent à engager', t.reste < 0 ? 'rouge' : '') + '</ul>';
+    h += '<p>' + badgeCommunication(b) + ' ' + alertesBudget(t, b) + '</p>';
+    var arr = function (n) { return Math.round(n * 100) / 100; };
+    if (lolf()) {
+      h += '<h2 class="fr-h6 fr-mb-1w">Autorisations d\'engagement (AE)</h2><ul class="bg-chiffres">' + chiffre(euros(t.alloue), 'AE allouées') + chiffre(euros(t.prevu), 'AE prévues', t.depassePrevu ? 'orange' : '') +
+        chiffre(euros(t.engage), 'AE engagées', t.depasseEngage ? 'rouge' : '') + chiffre(euros(t.reste), 'restent à engager', t.reste < 0 ? 'rouge' : '') + '</ul>' +
+        '<h2 class="fr-h6 fr-mb-1w">Crédits de paiement (CP)</h2><ul class="bg-chiffres">' + chiffre(euros(t.cpAlloues), 'CP alloués') + chiffre(euros(t.cpPrevus), 'CP prévus', t.depasseCpPrevus ? 'orange' : '') +
+        chiffre(euros(t.paye), 'CP payés', t.depasseCp ? 'rouge' : '') + chiffre(euros(t.disponibleCp), 'CP disponibles', t.disponibleCp < 0 ? 'rouge' : '') + chiffre(euros(t.restePayer), 'restent à payer (engagé non payé)') + '</ul>';
+    } else {
+      h += '<ul class="bg-chiffres">' + chiffre(euros(t.alloue), 'alloués') + chiffre(euros(t.prevu), 'prévus', t.depassePrevu ? 'orange' : '') + chiffre(euros(t.engage), 'engagés', t.depasseEngage ? 'rouge' : '') +
+        chiffre(euros(t.paye), 'payés') + chiffre(euros(t.reste), 'restent à engager', t.reste < 0 ? 'rouge' : '') + '</ul>';
+    }
     if (t.recettesPrevues || t.recettesEncaissees) h += '<p class="fr-text--sm">Recettes et cofinancements : ' + euros(t.recettesPrevues) + ' attendus, ' + euros(t.recettesEncaissees) + ' encaissés.</p>';
     h += jauge(t);
-    if (t.depasseEngage) h += '<div class="fr-alert fr-alert--error fr-alert--sm fr-mt-2w"><p>L\'engagé dépasse l\'enveloppe de ' + euros(Math.round((t.engage - t.alloue) * 100) / 100) + '.</p></div>';
-    else if (t.depassePrevu) h += '<div class="fr-alert fr-alert--warning fr-alert--sm fr-mt-2w"><p>Le prévu dépasse l\'enveloppe de ' + euros(Math.round((t.prevu - t.alloue) * 100) / 100) + '.</p></div>';
+    if (t.depasseEngage) h += '<div class="fr-alert fr-alert--error fr-alert--sm fr-mt-2w"><p>' + (lolf() ? 'Les AE engagées dépassent les AE allouées' : 'L\'engagé dépasse l\'enveloppe') + ' de ' + euros(arr(t.engage - t.alloue)) + '.</p></div>';
+    else if (t.depassePrevu) h += '<div class="fr-alert fr-alert--warning fr-alert--sm fr-mt-2w"><p>' + (lolf() ? 'Les AE prévues dépassent les AE allouées' : 'Le prévu dépasse l\'enveloppe') + ' de ' + euros(arr(t.prevu - t.alloue)) + '.</p></div>';
+    if (lolf()) {
+      if (t.depasseCp) h += '<div class="fr-alert fr-alert--error fr-alert--sm fr-mt-2w"><p>Les CP payés dépassent les CP alloués de ' + euros(arr(t.paye - t.cpAlloues)) + '.</p></div>';
+      else if (t.depasseCpPrevus) h += '<div class="fr-alert fr-alert--warning fr-alert--sm fr-mt-2w"><p>Les CP prévus dépassent les CP alloués de ' + euros(arr(t.cpPrevus - t.cpAlloues)) + '.</p></div>';
+      if (t.nonCouvert) h += '<div class="fr-alert fr-alert--' + (K.pluriannuel(b) ? 'info' : 'warning') + ' fr-alert--sm fr-mt-2w"><p>Le reste à payer (' + euros(t.restePayer) + ') dépasse les CP disponibles (' + euros(Math.max(t.disponibleCp, 0)) + ')' +
+        (K.pluriannuel(b) ? ' : il sera couvert par les CP des exercices suivants.' : ', et le budget ne court que sur un exercice : prévoyez les CP nécessaires ou indiquez un dernier exercice.') + '</p></div>';
+      h += blocEcheancier(b, ls);
+    }
     h += blocRepartition(ls) + blocLignes(b, ls);
     var c2 = K.communication(b, ls);
     h += '<section class="bg-bloc"><h2 class="fr-h5">Ce que voit le public</h2>' + (c2 ? carteCommunication(c2) :
@@ -399,6 +469,18 @@
       var p = total > 0 ? Math.round(100 * x[cle] / total) : 0;
       return '<li><span class="bg-barres__lib">' + esc(x.categorie) + '</span><span class="bg-barres__piste" aria-hidden="true"><span style="width:' + Math.min(100, p) + '%"></span></span><span class="bg-barres__val">' + euros(x[cle]) + ' · ' + p + ' %</span></li>';
     }).join('') + '</ul>';
+  }
+  function blocEcheancier(b, ls) {
+    var e = K.echeancier(ls);
+    if (!e.length || (!K.pluriannuel(b) && e.length === 1 && e[0].exercice === null)) return '';
+    if (!K.pluriannuel(b) && !e.some(function (x) { return x.exercice; })) return '';
+    var tot = e.reduce(function (s, x) { s.engage += x.engage; s.cpPrevus += x.cpPrevus; s.paye += x.paye; return s; }, { engage: 0, cpPrevus: 0, paye: 0 });
+    return '<section class="bg-bloc"><h2 class="fr-h5">Échéancier par exercice</h2>' +
+      '<p class="fr-text--sm bg-gris">Les AE sont comptées à l\'exercice d\'engagement, les CP à l\'exercice de paiement. Une ligne par exercice pour un engagement qui se paie sur plusieurs années.</p>' +
+      '<div class="fr-table fr-table--sm fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Échéancier par exercice</caption><thead><tr><th scope="col">Exercice</th><th scope="col" class="bg-num">AE engagées</th><th scope="col" class="bg-num">CP prévus</th><th scope="col" class="bg-num">CP payés</th><th scope="col" class="bg-num">CP restant à payer</th></tr></thead><tbody>' +
+      e.map(function (x) { return '<tr><td>' + (x.exercice || '<span class="bg-gris">Sans exercice</span>') + '</td><td class="bg-num">' + euros(x.engage) + '</td><td class="bg-num">' + euros(x.cpPrevus) + '</td><td class="bg-num">' + euros(x.paye) + '</td><td class="bg-num">' + euros(Math.round((x.cpPrevus - x.paye) * 100) / 100) + '</td></tr>'; }).join('') +
+      '<tr class="bg-total-ligne"><th scope="row">Total</th><td class="bg-num">' + euros(Math.round(tot.engage * 100) / 100) + '</td><td class="bg-num">' + euros(Math.round(tot.cpPrevus * 100) / 100) + '</td><td class="bg-num">' + euros(Math.round(tot.paye * 100) / 100) + '</td><td class="bg-num">' + euros(Math.round((tot.cpPrevus - tot.paye) * 100) / 100) + '</td></tr>' +
+      '</tbody></table></div></div></div></div></section>';
   }
   function blocRepartition(ls) {
     var r = K.repartition(ls, C.categories);
@@ -429,14 +511,16 @@
       [['', 'Toutes les lignes'], ['Dépense', 'Dépenses'], ['Recette', 'Recettes et cofinancements'], ['ouvertes', 'Lignes non soldées']].map(function (o) {
         return '<option value="' + o[0] + '"' + (f === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
     if (!vues.length) return h + '<p class="bg-vide">' + (ls.length ? 'Aucune ligne pour ce filtre.' : 'Aucune ligne pour l\'instant. Ajoutez les dépenses prévues, puis faites-les avancer : engagé (commande, convention), payé (facture réglée).') + '</p></section>';
-    h += '<div class="fr-table fr-table--sm fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Lignes du budget</caption><thead><tr>' +
-      '<th scope="col">Libellé</th><th scope="col">Catégorie</th><th scope="col">Date</th><th scope="col" class="bg-num">Prévu</th><th scope="col" class="bg-num">Engagé</th><th scope="col" class="bg-num">Payé</th><th scope="col">État</th><th scope="col"><span class="fr-sr-only">Actions</span></th></tr></thead><tbody>';
+    h += '<div class="fr-table fr-table--sm fr-table--no-caption bg-table bg-table--serre"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Lignes du budget</caption><thead><tr>' +
+      '<th scope="col">Libellé</th>' + (lolf() ? '' : '<th scope="col">Catégorie</th>') + (lolf() ? '' : '<th scope="col">Date</th>') + (lolf() ? '<th scope="col">Exercice</th><th scope="col" class="bg-num">AE prévues</th><th scope="col" class="bg-num">AE engagées</th><th scope="col" class="bg-num">CP prévus</th><th scope="col" class="bg-num">CP payés</th>' :
+        '<th scope="col" class="bg-num">Prévu</th><th scope="col" class="bg-num">Engagé</th><th scope="col" class="bg-num">Payé</th>') + '<th scope="col">État</th><th scope="col"><span class="fr-sr-only">Actions</span></th></tr></thead><tbody>';
     vues.forEach(function (l) {
-      if (etat.ligne === l.id) { h += '<tr><td colspan="8">' + formulaireLigne(b, l) + '</td></tr>'; return; }
+      if (etat.ligne === l.id) { h += '<tr><td colspan="' + (lolf() ? 8 : 8) + '">' + formulaireLigne(b, l) + '</td></tr>'; return; }
       var e = etatLigne(l);
       h += '<tr' + (l.Annule ? ' class="bg-annule"' : '') + '><td>' + esc(l.Libelle || 'Sans libellé') + (l.Nature === 'Recette' ? ' ' + badge('Recette', 'purple-glycine') : '') +
-        (l.Tiers || l.Reference ? '<br><span class="fr-text--xs bg-gris">' + esc([l.Tiers, l.Reference].filter(Boolean).join(' · ')) + '</span>' : '') + '</td>' +
-        '<td>' + esc(l.Categorie || '') + '</td><td>' + esc(dateTexte(l.Date)) + '</td><td class="bg-num">' + euros(K.nombre(l.Montant_prevu)) + '</td><td class="bg-num">' + euros(K.nombre(l.Montant_engage)) + '</td><td class="bg-num">' + euros(K.nombre(l.Montant_paye)) + '</td>' +
+        (l.Tiers || l.Reference || (lolf() && (l.Categorie || l.Date)) ? '<br><span class="fr-text--xs bg-gris">' + esc((lolf() ? [l.Categorie, dateTexte(l.Date), l.Tiers, l.Reference] : [l.Tiers, l.Reference]).filter(Boolean).join(' · ')) + '</span>' : '') + '</td>' +
+        (lolf() ? '' : '<td>' + esc(l.Categorie || '') + '</td><td>' + esc(dateTexte(l.Date)) + '</td>') + (lolf() ? '<td>' + (num(l.Exercice) || '') + '</td>' : '') +
+        '<td class="bg-num">' + euros(K.nombre(l.Montant_prevu)) + '</td><td class="bg-num">' + euros(K.nombre(l.Montant_engage)) + '</td>' + (lolf() ? '<td class="bg-num">' + euros(K.nombre(l.CP_prevus)) + '</td>' : '') + '<td class="bg-num">' + euros(K.nombre(l.Montant_paye)) + '</td>' +
         '<td>' + badge(e, COULEUR_ETAT[e]) + '</td><td class="bg-outils gp-ecriture">';
       if (etat.confirmer && etat.confirmer.type === 'ligne' && etat.confirmer.id === l.id) {
         h += '<span class="fr-text--sm">Supprimer ?</span> <button type="button" class="fr-btn fr-btn--sm" data-confirmer-ligne="' + l.id + '" data-focus>Oui</button> <button type="button" class="fr-btn fr-btn--sm fr-btn--secondary" data-action="annuler-confirmation">Non</button>';
@@ -460,9 +544,11 @@
       '<div class="bg-trois">' + champ('Libelle', 'Libellé', v.Libelle || '', '', ' required' + (l ? '' : ' data-focus')) +
       '<div class="fr-select-group"><label class="fr-label" for="fl-Nature-' + id + '">Nature</label><select class="fr-select" id="fl-Nature-' + id + '" name="Nature">' + K.NATURES.map(function (n) { return '<option' + (v.Nature === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div>' +
       '<div class="fr-select-group"><label class="fr-label" for="fl-Categorie-' + id + '">Catégorie</label><select class="fr-select" id="fl-Categorie-' + id + '" name="Categorie">' + cats.map(function (c) { return '<option' + (v.Categorie === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div></div>' +
-      '<div class="bg-trois">' + champ('Montant_prevu', 'Prévu (€)', mt(v.Montant_prevu), 'Devis, estimation.', ' inputmode="decimal"') +
-      champ('Montant_engage', 'Engagé (€)', mt(v.Montant_engage), 'Commande, convention signée.', ' inputmode="decimal"') +
-      champ('Montant_paye', 'Payé (€)', mt(v.Montant_paye), 'Facture réglée, somme encaissée.', ' inputmode="decimal"') + '</div>' +
+      '<div class="bg-trois">' + champ('Montant_prevu', lolf() ? 'AE prévues (€)' : 'Prévu (€)', mt(v.Montant_prevu), 'Devis, estimation.', ' inputmode="decimal"') +
+      champ('Montant_engage', lolf() ? 'AE engagées (€)' : 'Engagé (€)', mt(v.Montant_engage), 'Commande, convention signée.', ' inputmode="decimal"') +
+      champ('Montant_paye', lolf() ? 'CP payés (€)' : 'Payé (€)', mt(v.Montant_paye), 'Facture réglée, somme encaissée.', ' inputmode="decimal"') + '</div>' +
+      (champLigne('Exercice') || champLigne('CP_prevus') ? '<div class="bg-trois">' + (champLigne('Exercice') ? champ('Exercice', 'Exercice', v.Exercice || '', 'D\'engagement pour les AE, de paiement pour les CP.', ' type="number" min="2000" max="2100"') : '<div></div>') +
+        (champLigne('CP_prevus') ? champ('CP_prevus', 'CP prévus (€)', mt(v.CP_prevus), 'Paiements attendus sur cet exercice.', ' inputmode="decimal"') : '<div></div>') + '<div></div></div>' : '') +
       '<div class="bg-trois">' + champ('Date', 'Date', dateSaisie(v.Date), '', ' type="date"') + champ('Tiers', 'Tiers', v.Tiers || '', 'Fournisseur, prestataire ou financeur.') +
       champ('Reference', 'Référence', v.Reference || '', 'Devis, bon de commande, facture.') + '</div>' +
       '<div class="fr-input-group"><label class="fr-label" for="fl-Notes-' + id + '">Notes</label><textarea class="fr-input" rows="2" id="fl-Notes-' + id + '" name="Notes">' + esc(v.Notes || '') + '</textarea></div>' +
@@ -475,6 +561,8 @@
       Montant_engage: montantSaisi(g('Montant_engage')), Montant_paye: montantSaisi(g('Montant_paye')), Date: saisieVersDate(g('Date')),
       Tiers: g('Tiers').trim(), Reference: g('Reference').trim(), Notes: g('Notes').trim() };
     if (f.elements.Annule) o.Annule = f.elements.Annule.checked;
+    if (f.elements.Exercice) o.Exercice = num(g('Exercice')) || null;
+    if (f.elements.CP_prevus) o.CP_prevus = montantSaisi(g('CP_prevus'));
     if (!DEMO) Object.keys(o).forEach(function (k) { if (!aColonne('Budget_lignes', k)) delete o[k]; });
     return o;
   }
@@ -582,19 +670,20 @@
       sch.calculs[t].forEach(function (c) { if (!aColonne(t, c[0])) a.push(['AddColumn', t, c[0], c[1]]); });
     });
     var cfg = { categories: C.categories };
+    if (exemple) cfg.lolf = true;
     if (!aColonne('Budgets', NOM_COLONNE_CONFIG)) a.push(['AddColumn', 'Budgets', NOM_COLONNE_CONFIG, donnee({ type: 'Text', description: JSON.stringify(cfg) })]);
     return appliquerDoc(a).then(function () {
       if (!exemple) return null;
       return fetch('exemples/demo.json').then(function (r) { return r.json(); }).then(function (j) {
         // Exemple fictif : budgets sans projet (ceux du document ne sont pas touchés), auteur anonyme.
         var bs = j.tables.Budgets.map(function (b) { return relatives(Object.assign({}, b)); });
-        var cols = { Intitule: [], Exercice: [], Montant_alloue: [], Gestionnaires: [], Communication: [], Message_public: [], Notes: [], Cree_par: [] };
+        var cols = { Intitule: [], Programme: [], BOP: [], Exercice: [], Exercice_fin: [], Montant_alloue: [], CP_alloues: [], Gestionnaires: [], Communication: [], Message_public: [], Notes: [], Cree_par: [] };
         bs.forEach(function (b) { Object.keys(cols).forEach(function (k) { cols[k].push(k === 'Cree_par' ? 'exemple@exemple.fr' : (b[k] === undefined ? null : b[k])); }); });
         return appliquerDoc([['BulkAddRecord', 'Budgets', bs.map(function () { return null; }), cols]]).then(function (res) {
           var ids = (res && res.retValues && res.retValues[0]) || [], corr = {};
           bs.forEach(function (b, i) { corr[b.id] = ids[i]; });
           var ls = j.tables.Budget_lignes.map(function (l) { return relatives(Object.assign({}, l)); });
-          var lc = { Budget: [], Libelle: [], Nature: [], Categorie: [], Montant_prevu: [], Montant_engage: [], Montant_paye: [], Date: [], Tiers: [], Reference: [], Annule: [], Notes: [], Cree_par: [] };
+          var lc = { Budget: [], Libelle: [], Nature: [], Categorie: [], Montant_prevu: [], Montant_engage: [], Montant_paye: [], CP_prevus: [], Exercice: [], Date: [], Tiers: [], Reference: [], Annule: [], Notes: [], Cree_par: [] };
           ls.forEach(function (l) { Object.keys(lc).forEach(function (k) { lc[k].push(k === 'Budget' ? (corr[l.Budget] || 0) : k === 'Cree_par' ? 'exemple@exemple.fr' : (l[k] === undefined ? null : l[k])); }); });
           return appliquerDoc([['BulkAddRecord', 'Budget_lignes', ls.map(function () { return null; }), lc]]);
         });
@@ -621,7 +710,8 @@
     brouillon.page = brouillon.page || { marque: 'République\nfrançaise', titre: 'Budgets', pied: { accessibilite: '' } };
   }
   function lireReglagesSaisis(b) {
-    var cat = document.getElementById('rg-cat'), seuil = document.getElementById('rg-seuil');
+    var cat = document.getElementById('rg-cat'), seuil = document.getElementById('rg-seuil'), lo = document.getElementById('rg-lolf');
+    if (lo) { if (lo.checked) b.lolf = true; else delete b.lolf; }
     if (cat) { var l = cat.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); if (l.length) b.categories = l; else delete b.categories; }
     if (seuil) { var s = num(seuil.value); if (s > 0 && s <= 100) b.seuil = s; else delete b.seuil; }
     if (window.DemoLab) window.DemoLab.lire(b);
@@ -635,13 +725,18 @@
   function reglagesDepenses() {
     var b = brouillon;
     return '<div class="cl-panneau">' +
+      '<section><h2 class="fr-h5">Budget de l\'État</h2>' +
+      '<div class="fr-checkbox-group"><input type="checkbox" id="rg-lolf"' + (b.lolf === true ? ' checked' : '') + '><label class="fr-label" for="rg-lolf">Budget de l\'État : programme, BOP, AE et CP, plusieurs exercices' +
+      '<span class="fr-hint-text">Ajoute le programme et le BOP (budget opérationnel de programme) à chaque budget, sépare les autorisations d\'engagement (AE) des crédits de paiement (CP), ' +
+      'calcule le reste à engager (AE), les CP disponibles et le reste à payer, gère un budget sur plusieurs exercices avec son échéancier, et ajoute une synthèse par BOP. ' +
+      'Décoché : le suivi reste celui d\'une enveloppe simple (prévu, engagé, payé).</span></label></div></section>' +
       '<section><h2 class="fr-h5">Catégories de dépenses</h2>' +
       '<div class="fr-input-group"><label class="fr-label" for="rg-cat">Catégories<span class="fr-hint-text">Une par ligne. Elles servent à la saisie des lignes et à la répartition communiquée. Une catégorie retirée reste sur les lignes qui l\'utilisent.</span></label>' +
       '<textarea class="fr-input" rows="8" id="rg-cat">' + esc((b.categories || K.DEFAUTS.categories).join('\n')) + '</textarea></div></section>' +
       '<section><h2 class="fr-h5">Alerte de consommation</h2>' +
       '<div class="fr-input-group"><label class="fr-label" for="rg-seuil">Seuil d\'alerte (% de l\'enveloppe engagée)<span class="fr-hint-text">Au-delà, le budget est signalé. Par défaut : 90.</span></label><input class="fr-input" type="number" min="1" max="100" id="rg-seuil" value="' + esc(b.seuil || K.DEFAUTS.seuil) + '"></div></section></div>';
   }
-  function colonnesBudgets() { return DEMO ? ['Intitule', 'Projet', 'Volet', 'Exercice', 'Montant_alloue', 'Gestionnaires', 'Communication', 'Message_public', 'Notes', 'Cree_par', 'Projet_nom', 'Prevu', 'Engage', 'Paye', 'Recettes_prevues', 'Recettes_encaissees', 'Reste', 'Acces', 'Public_montant', 'Public_realise', 'Public_repartition', NOM_COLONNE_CONFIG] : colonnesDe('Budgets').map(function (c) { return c.colId; }); }
+  function colonnesBudgets() { return DEMO ? ['Intitule', 'Projet', 'Volet', 'Programme', 'BOP', 'Exercice', 'Exercice_fin', 'Montant_alloue', 'CP_alloues', 'Gestionnaires', 'Communication', 'Message_public', 'Notes', 'Cree_par', 'Projet_nom', 'Prevu', 'Engage', 'Paye', 'Recettes_prevues', 'Recettes_encaissees', 'Reste', 'CP_prevu', 'CP_disponible', 'Reste_a_payer', 'Acces', 'Public_montant', 'Public_realise', 'Public_repartition', NOM_COLONNE_CONFIG] : colonnesDe('Budgets').map(function (c) { return c.colId; }); }
   var PARTAGE = [['Projets', 'grist-projet (outil de référence)', 'en lecture seule : rattachement d\'un budget à un projet ; ses porteurs et le rôle Administration font partie de l\'équipe du budget'],
     ['Volets', 'grist-projet (outil de référence)', 'en lecture seule : rattachement d\'un budget à un volet ; ses responsables font partie de l\'équipe du budget']];
   function optionsDonnees() {

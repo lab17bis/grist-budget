@@ -61,9 +61,9 @@ with sync_playwright() as p:
     d = doc(pg); bc = d['Budgets']['colonnes']
     verifier('B. colonnes Projet et Volet reliées', bc.get('Projet', {}).get('type') == 'Ref:Projets' and bc.get('Volet', {}).get('type') == 'Ref:Volets' and 'Projet_nom' in bc)
     verifier('B. équipe : formule avec projet et volet', bc['Acces']['formula'] == node('K.formuleAcces(true,true)'))
-    verifier('B. exemple fictif chargé, anonyme', len(d['Budgets']['lignes']) == 5 and all(l.get('Cree_par') == 'exemple@exemple.fr' for l in d['Budgets']['lignes']))
+    verifier('B. exemple fictif chargé, anonyme', len(d['Budgets']['lignes']) == 6 and all(l.get('Cree_par') == 'exemple@exemple.fr' for l in d['Budgets']['lignes']))
     ids = [l['id'] for l in d['Budgets']['lignes']]
-    verifier('B. lignes de l\'exemple rattachées aux bons budgets', len(d['Budget_lignes']['lignes']) == 16 and all(l['Budget'] in ids for l in d['Budget_lignes']['lignes']))
+    verifier('B. lignes de l\'exemple rattachées aux bons budgets', len(d['Budget_lignes']['lignes']) == 19 and all(l['Budget'] in ids for l in d['Budget_lignes']['lignes']))
     verifier('B. projets du document non touchés', d['Projets']['lignes'] == [{'id': 1, 'Titre': 'Projet fictif'}])
     verifier('B. formulaire : projets du document proposés', True)
     f.get_by_role('button', name='Nouveau budget').click(); pg.wait_for_timeout(300)
@@ -134,5 +134,49 @@ with sync_playwright() as p:
     verifier('G. fiche d\'une autre équipe : ni modification ni lignes', 'seules ses informations publiques' in x and f.locator('[data-action=modifier-budget]').count() == 0)
     verifier('G. pas d\'alerte de règles pour un non-propriétaire', 'pas encore protégé' not in x)
     verifier('G. aucune erreur', not err); pg.close()
+    # H. Document d'une version précédente (sans les colonnes du budget de l'État), réglage activé : alerte, complément sans casse, saisie
+    NOUVELLES_B = ['Programme', 'BOP', 'Exercice_fin', 'CP_alloues', 'CP_prevu', 'CP_disponible', 'Reste_a_payer']
+    t5 = tables_depuis(node('K.schema({})'))
+    for c in NOUVELLES_B: t5['Budgets']['colonnes'].pop(c)
+    for c in ['CP_prevus', 'Exercice']: t5['Budget_lignes']['colonnes'].pop(c)
+    t5['Budgets']['colonnes']['Config_budget'] = {'type': 'Text', 'description': json.dumps({'lolf': True})}
+    t5['Budgets']['lignes'] = [{'id': 1, 'Intitule': 'Budget ancien', 'Montant_alloue': 2000, 'Communication': 'Non communiqué', 'Exercice': 2026, 'Acces': ['L', 'test@exemple.fr']}]
+    t5['Budget_lignes']['lignes'] = [{'id': 1, 'Budget': 1, 'Libelle': 'Achat ancien', 'Nature': 'Dépense', 'Montant_prevu': 500, 'Montant_engage': 500, 'Montant_paye': 100}]
+    pg, f, err = ouvrir(b, t5)
+    x = texte(f)
+    verifier('H. colonnes du budget de l\'État signalées comme absentes', all(('Budgets.' + c) in x for c in ['Programme', 'BOP', 'CP_alloues', 'Exercice_fin']) and 'Budget_lignes.CP_prevus' in x)
+    verifier('H. liste utilisable sans les colonnes (vocabulaire AE/CP)', 'AE allouées' in x and 'Budget ancien' in x)
+    f.locator('button.bg-lien', has_text='Budget ancien').click(); pg.wait_for_timeout(300)
+    x = texte(f)
+    verifier('H. fiche sans les colonnes : AE, CP égaux aux AE, reste à payer', 'CP alloués' in x and '1 500' in x.replace('\u202f', ' ').replace('\xa0', ' ') and 'restent à payer' in x and f.locator('[data-action=modifier-budget]').count() == 1)
+    f.locator('[data-action=modifier-budget]').click(); pg.wait_for_timeout(200)
+    verifier('H. formulaire : champs des colonnes absentes non proposés', f.locator('form[data-form=budget] input[name=BOP]').count() == 0 and f.locator('form[data-form=budget] input[name=CP_alloues]').count() == 0)
+    f.get_by_role('button', name='Annuler').first.click(); pg.wait_for_timeout(100)
+    f.get_by_role('button', name='Tous les budgets').click(); pg.wait_for_timeout(200)
+    f.get_by_role('button', name='Compléter le document').click(); pg.wait_for_timeout(1500)
+    d = doc(pg); bc = d['Budgets']['colonnes']; lc = d['Budget_lignes']['colonnes']
+    verifier('H. colonnes ajoutées, données gardées', all(c in bc for c in NOUVELLES_B) and 'CP_prevus' in lc and 'Exercice' in lc and d['Budgets']['lignes'][0]['Intitule'] == 'Budget ancien' and d['Budget_lignes']['lignes'][0]['Libelle'] == 'Achat ancien')
+    verifier('H. formules des restes', bc['CP_disponible'].get('isFormula') and bc['Reste_a_payer'].get('formula') == '$Engage - $Paye' and 'CP_alloues' in bc['CP_disponible']['formula'])
+    verifier('H. alerte retirée', 'n\'a pas tout' not in texte(f))
+    f.get_by_role('button', name='Nouveau budget').click(); pg.wait_for_timeout(200)
+    fb = f.locator('form[data-form=budget]')
+    fb.locator('input[name=Intitule]').fill('Marché pluriannuel'); fb.locator('input[name=Programme]').fill('999 – Exemple'); fb.locator('input[name=BOP]').fill('999-01')
+    fb.locator('input[name=Exercice]').fill('2026'); fb.locator('input[name=Exercice_fin]').fill('2028')
+    fb.locator('input[name=Montant_alloue]').fill('90 000'); fb.locator('input[name=CP_alloues]').fill('60 000,5')
+    fb.get_by_role('button', name='Enregistrer').click(); pg.wait_for_timeout(500)
+    nb = [l for l in doc(pg)['Budgets']['lignes'] if l.get('Intitule') == 'Marché pluriannuel'][0]
+    verifier('H. budget enregistré : programme, BOP, exercices, AE, CP', nb.get('Programme') == '999 – Exemple' and nb.get('BOP') == '999-01' and nb.get('Exercice') == 2026 and nb.get('Exercice_fin') == 2028 and nb.get('Montant_alloue') == 90000 and nb.get('CP_alloues') == 60000.5)
+    x = texte(f)
+    verifier('H. fiche : exercices, programme et BOP affichés', 'Exercices 2026–2028' in x and '999-01' in x and 'Autorisations d\'engagement' in x)
+    f.get_by_role('button', name='Ajouter une ligne').click(); pg.wait_for_timeout(200)
+    fl = f.locator('form[data-form=ligne]')
+    fl.locator('input[name=Libelle]').fill('Engagement du marché'); fl.locator('input[name=Montant_prevu]').fill('90000'); fl.locator('input[name=Montant_engage]').fill('90000')
+    fl.locator('input[name=Exercice]').fill('2026'); fl.locator('input[name=CP_prevus]').fill('30000'); fl.locator('input[name=Montant_paye]').fill('10000')
+    fl.get_by_role('button', name='Enregistrer').click(); pg.wait_for_timeout(500)
+    nl = [l for l in doc(pg)['Budget_lignes']['lignes'] if l.get('Libelle') == 'Engagement du marché'][0]
+    verifier('H. ligne enregistrée : exercice et CP prévus', nl.get('Exercice') == 2026 and nl.get('CP_prevus') == 30000 and nl.get('Montant_paye') == 10000)
+    x = texte(f)
+    verifier('H. restes : à engager, CP disponibles, à payer, échéancier', 'restent à payer' in x and 'Échéancier par exercice' in x and '50 000,5' in x.replace('\u202f', ' ').replace('\xa0', ' ') and '80 000' in x.replace('\u202f', ' ').replace('\xa0', ' '))
+    verifier('H. aucune erreur', not err); pg.close()
     b.close()
 print(f'{ok} OK, {ko} échec(s)'); sys.exit(1 if ko else 0)

@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## 2026-12-16 (budget de l'État)
+- Réglage *Budget de l'État* (Réglages › Dépenses), décoché par défaut : programme et BOP sur chaque budget, filtre et recherche par BOP, synthèse par BOP.
+- Autorisations d'engagement (AE) et crédits de paiement (CP) distincts : CP alloués, CP prévus (échéancier) et CP payés ; restes à engager (AE), CP disponibles et reste à payer ; alertes de dépassement des AE et des CP.
+- Budgets pluriannuels : premier et dernier exercice, exercice de chaque ligne, échéancier par exercice dans la fiche.
+- Nouvelles colonnes (`Programme`, `BOP`, `Exercice_fin`, `CP_alloues`, `CP_prevu`, `CP_disponible`, `Reste_a_payer` sur Budgets ; `CP_prevus`, `Exercice` sur Budget_lignes) : un document existant garde son fonctionnement, un bandeau nomme les colonnes absentes et propose de les ajouter sans rien renommer ni supprimer.
+- Démonstration : programme et BOP fictifs, budget pluriannuel d'exemple.
+
 ## 2026-12-15 (Correctif éditeur de page)
 - Éditeur de page (bloc-marque, boutons, pied) : un clic sur un bouton n'est plus perdu quand un champ de saisie d'image vient de perdre le focus
 

@@ -81,3 +81,9 @@ body { background: var(--background-alt-grey); color: var(--text-default-grey); 
 /* Page publique : jamais de commande d'écriture */
 .gp-public .gp-ecriture { display: none !important; }
 @media (max-width: 48em) { .bg-barres li { grid-template-columns: 1fr; gap: .25rem; } }
+
+/* Budget de l'État : restes négatifs et ligne de total de l'échéancier */
+.bg-rouge { color: var(--text-default-error); font-weight: 700; }
+.bg-total-ligne th, .bg-total-ligne td { font-weight: 700; border-top: 2px solid var(--border-plain-grey); }
+.bg-table--serre th, .bg-table--serre td { padding-left: .4rem !important; padding-right: .4rem !important; }
+.bg-table--serre .bg-outils { white-space: nowrap; }

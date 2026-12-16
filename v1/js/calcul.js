@@ -30,15 +30,63 @@
     var alloue = nombre(budget && budget.Montant_alloue);
     var t = {
       alloue: alloue, prevu: somme(d, 'Montant_prevu'), engage: somme(d, 'Montant_engage'), paye: somme(d, 'Montant_paye'),
-      recettesPrevues: somme(r, 'Montant_prevu'), recettesEncaissees: somme(r, 'Montant_paye')
+      recettesPrevues: somme(r, 'Montant_prevu'), recettesEncaissees: somme(r, 'Montant_paye'), cpPrevus: somme(d, 'CP_prevus')
     };
     t.reste = arrondi(alloue - t.engage);
+    // Autorisations d'engagement (AE) et crédits de paiement (CP) : le montant alloué est l'enveloppe d'AE ; les CP alloués,
+    // quand ils ne sont pas renseignés (ou nuls), sont égaux aux AE, comme pour un budget annuel simple.
+    var cp = nombre(budget && budget.CP_alloues);
+    t.cpAlloues = cp > 0 ? cp : alloue;
+    t.disponibleCp = arrondi(t.cpAlloues - t.paye);
+    t.restePayer = arrondi(t.engage - t.paye);
+    t.depasseCp = t.cpAlloues > 0 && t.paye > t.cpAlloues;
+    t.depasseCpPrevus = t.cpAlloues > 0 && t.cpPrevus > t.cpAlloues;
+    t.nonCouvert = t.restePayer > 0 && t.restePayer > Math.max(t.disponibleCp, 0);
+    t.tauxCp = t.cpAlloues > 0 ? t.paye / t.cpAlloues : null;
     t.taux = alloue > 0 ? t.paye / alloue : null;
     t.tauxEngage = alloue > 0 ? t.engage / alloue : null;
     // Alertes : le prévu ou l'engagé dépassent l'enveloppe.
     t.depassePrevu = alloue > 0 && t.prevu > alloue;
     t.depasseEngage = alloue > 0 && t.engage > alloue;
     return t;
+  }
+
+  // Budget sur plusieurs exercices : dernier exercice renseigné après le premier.
+  function pluriannuel(b) { return !!b && nombre(b.Exercice_fin) > nombre(b.Exercice) && nombre(b.Exercice) > 0; }
+  function exercicesDe(b) {
+    var d = nombre(b && b.Exercice), f = nombre(b && b.Exercice_fin);
+    if (!d) return '';
+    return f > d ? d + '–' + f : String(d);
+  }
+  // Échéancier par exercice (dépenses non annulées) : AE engagées, CP prévus et CP payés de chaque exercice.
+  // Un engagement qui se paie sur plusieurs années s'écrit en une ligne par exercice : l'engagé sur l'exercice d'engagement,
+  // les CP prévus et payés sur chaque exercice de paiement. Les lignes sans exercice sont regroupées à part, en dernier.
+  function echeancier(lignes) {
+    var r = {};
+    (lignes || []).filter(active).filter(function (l) { return !estRecette(l); }).forEach(function (l) {
+      var k = nombre(l.Exercice) > 0 ? String(nombre(l.Exercice)) : '';
+      r[k] = r[k] || { engage: 0, cpPrevus: 0, paye: 0 };
+      r[k].engage += nombre(l.Montant_engage); r[k].cpPrevus += nombre(l.CP_prevus); r[k].paye += nombre(l.Montant_paye);
+    });
+    return Object.keys(r).sort(function (a, b) { return a === '' ? 1 : b === '' ? -1 : (+a) - (+b); }).map(function (k) {
+      return { exercice: k ? +k : null, engage: arrondi(r[k].engage), cpPrevus: arrondi(r[k].cpPrevus), paye: arrondi(r[k].paye) };
+    });
+  }
+  // Synthèse par BOP des budgets donnés (avec leurs lignes) : AE et CP, restes. Les budgets sans BOP sont regroupés à part.
+  function parBop(budgets, lignesDe) {
+    var r = {};
+    (budgets || []).forEach(function (b) {
+      var k = String(b.BOP || '').trim(), t = totaux(b, lignesDe(b));
+      var x = r[k] = r[k] || { bop: k, programme: '', budgets: 0, alloue: 0, engage: 0, cpAlloues: 0, paye: 0, cpPrevus: 0 };
+      if (!x.programme && b.Programme) x.programme = String(b.Programme).trim();
+      x.budgets++; x.alloue += t.alloue; x.engage += t.engage; x.cpAlloues += t.cpAlloues; x.paye += t.paye; x.cpPrevus += t.cpPrevus;
+    });
+    return Object.keys(r).sort(function (a, b) { return a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, 'fr'); }).map(function (k) {
+      var x = r[k];
+      ['alloue', 'engage', 'cpAlloues', 'paye', 'cpPrevus'].forEach(function (c) { x[c] = arrondi(x[c]); });
+      x.reste = arrondi(x.alloue - x.engage); x.disponibleCp = arrondi(x.cpAlloues - x.paye); x.restePayer = arrondi(x.engage - x.paye);
+      return x;
+    });
   }
 
   // Répartition des dépenses par catégorie, dans l'ordre des catégories réglées puis des autres.
@@ -140,12 +188,19 @@
     if (o.projet) budgets.push(['Projet', { type: 'Ref:Projets' }]);
     if (o.volet) budgets.push(['Volet', { type: 'Ref:Volets' }]);
     budgets = budgets.concat([
-      ['Exercice', { type: 'Int' }], ['Montant_alloue', Object.assign({ label: 'Montant alloué' }, EUROS)],
+      ['Programme', { type: 'Text', description: 'Programme budgétaire (par exemple : numéro et intitulé). Budget de l\'État.' }],
+      ['BOP', { type: 'Text', label: 'BOP', description: 'Budget opérationnel de programme : code et intitulé. Budget de l\'État.' }],
+      ['Exercice', { type: 'Int', description: 'Premier exercice du budget.' }],
+      ['Exercice_fin', { type: 'Int', label: 'Dernier exercice', description: 'Dernier exercice d\'un budget pluriannuel. Vide : budget d\'un seul exercice.' }],
+      ['Montant_alloue', Object.assign({ label: 'Montant alloué', description: 'Enveloppe disponible. Pour un budget de l\'État : les autorisations d\'engagement (AE).' }, EUROS)],
+      ['CP_alloues', Object.assign({ label: 'CP alloués', description: 'Crédits de paiement alloués, tous exercices confondus. Vide ou 0 : égaux au montant alloué (AE).' }, EUROS)],
       ['Gestionnaires', { type: 'Text', description: 'Adresses de courriel des personnes qui gèrent ce budget, une par ligne.' }],
       ['Communication', choix(COMMUNICATION)], ['Message_public', { type: 'Text', label: 'Message public' }], ['Notes', { type: 'Text' }],
       ['Cree_par', { type: 'Text', formula: 'user.Email', label: 'Créé par' }]]);
     var lignes = [['Budget', { type: 'Ref:Budgets' }], ['Libelle', { type: 'Text', label: 'Libellé' }], ['Nature', choix(NATURES)], ['Categorie', Object.assign(choix(cats), { label: 'Catégorie' })],
       ['Montant_prevu', Object.assign({ label: 'Prévu' }, EUROS)], ['Montant_engage', Object.assign({ label: 'Engagé' }, EUROS)], ['Montant_paye', Object.assign({ label: 'Payé' }, EUROS)],
+      ['CP_prevus', Object.assign({ label: 'CP prévus', description: 'Paiements prévus sur cette ligne (échéancier). Budget de l\'État.' }, EUROS)],
+      ['Exercice', { type: 'Int', description: 'Exercice de la ligne : d\'engagement pour les AE, de paiement pour les CP. Budget pluriannuel.' }],
       ['Date', { type: 'Date' }], ['Tiers', { type: 'Text', description: 'Fournisseur, prestataire ou financeur.' }], ['Reference', { type: 'Text', label: 'Référence', description: 'Devis, bon de commande, convention, facture.' }],
       ['Annule', { type: 'Bool', label: 'Annulé' }], ['Notes', { type: 'Text' }], ['Cree_par', { type: 'Text', formula: 'user.Email', label: 'Créé par' }]];
     var calculsBudgets = [];
@@ -157,6 +212,9 @@
       ['Recettes_prevues', formule('Numeric', somme('Montant_prevu', true), { label: 'Recettes attendues (calculé)', widgetOptions: EUROS.widgetOptions })],
       ['Recettes_encaissees', formule('Numeric', somme('Montant_paye', true), { label: 'Recettes encaissées (calculé)', widgetOptions: EUROS.widgetOptions })],
       ['Reste', formule('Numeric', '($Montant_alloue or 0) - $Engage', { label: 'Reste à engager (calculé)', widgetOptions: EUROS.widgetOptions })],
+      ['CP_prevu', formule('Numeric', somme('CP_prevus'), { label: 'CP prévus (calculé)', widgetOptions: EUROS.widgetOptions })],
+      ['CP_disponible', formule('Numeric', '($CP_alloues or $Montant_alloue or 0) - $Paye', { label: 'CP disponibles (calculé)', widgetOptions: EUROS.widgetOptions })],
+      ['Reste_a_payer', formule('Numeric', '$Engage - $Paye', { label: 'Reste à payer (calculé)', widgetOptions: EUROS.widgetOptions })],
       ['Acces', formule('ChoiceList', formuleAcces(!!o.projet, !!o.volet), { label: 'Équipe du budget (calculé)' })],
       ['Public_montant', formule('Numeric', 'return $Montant_alloue if ' + COMMUNIQUE + ' else None', { label: 'Public : montant', widgetOptions: EUROS.widgetOptions })],
       ['Public_realise', formule('Numeric', 'return $Paye if ' + COMMUNIQUE + ' else None', { label: 'Public : réalisé', widgetOptions: EUROS.widgetOptions })],
@@ -222,7 +280,7 @@
   var api = {
     NATURES: NATURES, COMMUNICATION: COMMUNICATION, CATEGORIES: CATEGORIES, DEFAUTS: DEFAUTS, NOM_COLONNE_CONFIG: NOM_COLONNE_CONFIG,
     COLONNES_PUBLIQUES: COLONNES_PUBLIQUES, MEMOS: MEMOS,
-    nombre: nombre, etat: etat, totaux: totaux, repartition: repartition, communication: communication, communique: communique, adresses: adresses,
+    nombre: nombre, etat: etat, totaux: totaux, pluriannuel: pluriannuel, exercicesDe: exercicesDe, echeancier: echeancier, parBop: parBop, repartition: repartition, communication: communication, communique: communique, adresses: adresses,
     schema: schema, formuleAcces: formuleAcces, formulesAccesConnues: formulesAccesConnues, colonnesSensibles: colonnesSensibles, regles: regles
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
