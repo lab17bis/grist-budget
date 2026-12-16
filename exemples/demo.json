@@ -1,6 +1,6 @@
 {
   "_commentaire": "Données entièrement fictives. Dates relatives : J-30 = il y a 30 jours ; exercice : A0 = année en cours.",
-  "reglages": {"bop": true, "aecp": true, "pluri": true},
+  "reglages": {"niveau": "public", "bop": true, "aecp": true, "pluri": true},
   "tables": {
     "Projets": [
       {"id": 1, "Titre": "Simplifier l'accueil des nouveaux agents", "Visibilite": "Ouvert"},

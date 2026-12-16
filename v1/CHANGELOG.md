@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 2026-12-16 (niveau de gestion)
+- Choix du niveau à l'installation et dans Réglages › Dépenses : « Budget simple » (par défaut) ou « Budget de service public ». Les trois options du budget public (programme et BOP, AE et CP, plusieurs exercices) n'existent qu'à ce niveau ; revenir au niveau simple les masque sans rien perdre.
+- Deux réglages d'affichage : suivre les recettes et cofinancements, montrer la répartition par catégorie.
+
 ## 2026-12-16 (options du budget public, pédagogie)
 - Le réglage unique « Budget de l'État » est remplacé par trois options indépendantes : programme et BOP, AE et CP distincts, budgets sur plusieurs exercices. Aucune n'est cochée par défaut.
 - Case « Budget pluriannuel » sur chaque budget : dernier exercice, exercice par ligne et échéancier n'apparaissent que si elle est cochée.

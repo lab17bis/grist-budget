@@ -101,7 +101,10 @@
     C = Object.assign({}, K.DEFAUTS, reglages);
     if (!Array.isArray(C.categories) || !C.categories.length) C.categories = K.DEFAUTS.categories.slice();
     C.seuil = num(C.seuil) || K.DEFAUTS.seuil;
-    C.bop = reglages.bop === true; C.aecp = reglages.aecp === true; C.pluri = reglages.pluri === true;
+    // Niveau de gestion : « public » donne accès aux options du budget public (cochées une à une) ; sinon le suivi reste celui d'une enveloppe simple.
+    C.niveau = reglages.niveau === 'public' ? 'public' : 'simple';
+    C.bop = C.niveau === 'public' && reglages.bop === true; C.aecp = C.niveau === 'public' && reglages.aecp === true; C.pluri = C.niveau === 'public' && reglages.pluri === true;
+    C.recettes = reglages.recettes !== false; C.repartition = reglages.repartition !== false;
     var page = Object.assign({ marque: 'République\nfrançaise', titre: 'Budgets', pied: { accessibilite: '' } }, reglages.page || {});
     if (window.PageDSFR) {
       var cible = window.PageDSFR.appliquer(page, { entete: document.getElementById('entete'), pied: document.getElementById('pied'), accueil: '#' });
@@ -484,7 +487,7 @@
         (K.pluriannuel(b) ? ' : il sera couvert par les CP des exercices suivants.' : ', et le budget ne court que sur un exercice : prévoyez les CP nécessaires' + (optPluri() ? ' ou cochez « Budget pluriannuel » s\'il court sur plusieurs exercices.' : '.')) + '</p></div>';
     }
     if (optPluri() && K.pluriannuel(b)) h += blocEcheancier(b, ls);
-    h += comprendre(false) + blocRepartition(ls) + blocLignes(b, ls);
+    h += comprendre(false) + (C.repartition ? blocRepartition(ls) : '') + blocLignes(b, ls);
     var c2 = K.communication(b, ls);
     h += '<section class="bg-bloc"><h2 class="fr-h5">Ce que voit le public</h2>' + (c2 ? carteCommunication(c2) :
       '<p class="bg-vide">Ce budget n\'est pas communiqué : il n\'apparaît qu\'à son équipe. Modifiez-le pour le communiquer.</p>') + '</section>';
@@ -539,7 +542,7 @@
       '<button type="button" class="fr-btn fr-btn--sm fr-icon-add-line fr-btn--icon-left gp-ecriture" data-action="nouvelle-ligne">Ajouter une ligne</button></div>';
     if (etat.ligne === 'nouvelle') h += formulaireLigne(b, null);
     h += '<div class="fr-select-group bg-filtre-lignes"><label class="fr-label" for="bg-fl">Afficher</label><select class="fr-select" id="bg-fl" data-filtre-lignes>' +
-      [['', 'Toutes les lignes'], ['Dépense', 'Dépenses'], ['Recette', 'Recettes et cofinancements'], ['ouvertes', 'Lignes non soldées']].map(function (o) {
+      [['', 'Toutes les lignes'], ['Dépense', 'Dépenses'], ['Recette', 'Recettes et cofinancements'], ['ouvertes', 'Lignes non soldées']].filter(function (o) { return o[0] !== 'Recette' || C.recettes || lignesDu(b).some(function (l) { return l.Nature === 'Recette'; }); }).map(function (o) {
         return '<option value="' + o[0] + '"' + (f === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
     if (!vues.length) return h + '<p class="bg-vide">' + (ls.length ? 'Aucune ligne pour ce filtre.' : 'Aucune ligne pour l\'instant. Ajoutez les dépenses prévues, puis faites-les avancer : engagé (commande, convention), payé (facture réglée).') + '</p></section>';
     var A = optAecp(), P = lignePluri(b), compact = A || optPluri();
@@ -574,7 +577,7 @@
     function mt(x) { return x === null || x === undefined || x === '' ? '' : x; }
     return '<form class="bg-formulaire" data-form="ligne" data-id="' + (l ? l.id : '') + '" data-budget="' + b.id + '"><h3 class="fr-h6">' + (l ? 'Modifier la ligne' : 'Nouvelle ligne') + '</h3>' +
       '<div class="bg-trois">' + champ('Libelle', 'Libellé', v.Libelle || '', '', ' required' + (l ? '' : ' data-focus')) +
-      '<div class="fr-select-group"><label class="fr-label" for="fl-Nature-' + id + '">Nature</label><select class="fr-select" id="fl-Nature-' + id + '" name="Nature">' + K.NATURES.map(function (n) { return '<option' + (v.Nature === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div>' +
+      '<div class="fr-select-group"><label class="fr-label" for="fl-Nature-' + id + '">Nature</label><select class="fr-select" id="fl-Nature-' + id + '" name="Nature">' + K.NATURES.filter(function (n) { return n !== 'Recette' || C.recettes || v.Nature === 'Recette'; }).map(function (n) { return '<option' + (v.Nature === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div>' +
       '<div class="fr-select-group"><label class="fr-label" for="fl-Categorie-' + id + '">Catégorie</label><select class="fr-select" id="fl-Categorie-' + id + '" name="Categorie">' + cats.map(function (c) { return '<option' + (v.Categorie === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div></div>' +
       '<div class="bg-trois">' + champ('Montant_prevu', optAecp() ? 'AE prévues (€)' : 'Prévu (€)', mt(v.Montant_prevu), 'Devis, estimation.', ' inputmode="decimal"') +
       champ('Montant_engage', optAecp() ? 'AE engagées (€)' : 'Engagé (€)', mt(v.Montant_engage), 'Commande, convention signée.', ' inputmode="decimal"') +
@@ -632,7 +635,7 @@
   // ---------------------------------------------------------------------------
 
   function donnee(def) { return Object.assign({ isFormula: false }, def); }
-  function schemaDoc(tout) { return K.schema({ projet: aTable('Projets'), volet: aTable('Volets'), categories: C.categories, bop: tout || optBop(), aecp: tout || optAecp(), pluri: tout || optPluri() }); }
+  function schemaDoc(opt) { opt = opt || {}; return K.schema({ projet: aTable('Projets'), volet: aTable('Volets'), categories: C.categories, bop: opt.bop || optBop(), aecp: opt.aecp || optAecp(), pluri: opt.pluri || optPluri() }); }
   var CONSEIL_RENOMMER = 'Si l\'une de vos colonnes contient déjà cette information sous un autre nom (par exemple <code>Montant</code> au lieu de <code>Montant_alloue</code>), renommez-la d\'abord dans Grist avec le nom attendu : ses données seront reprises.';
 
   function vueInstallation() {
@@ -642,6 +645,9 @@
       (deja ? ' La table déjà présente est gardée : le widget lui ajoute seulement les colonnes qui lui manquent, rien n\'est renommé ni supprimé.</p><p class="fr-text--sm">' + CONSEIL_RENOMMER + '</p>' : ' Les tables existantes ne sont pas modifiées.</p>') +
       (aTable('Projets') ? '<p>Ce document contient des projets' + (aTable('Volets') ? ' et leurs volets' : '') + ' (grist-projet) : chaque budget pourra y être rattaché, et leurs porteurs feront partie de son équipe.</p>' : '') +
       '<p class="fr-text--sm">À faire par un propriétaire du document. Le widget doit avoir l\'accès complet au document. Installez ensuite les règles d\'accès proposées (Réglages › Données) : sans elles, toute personne qui a accès au document lit le détail des budgets.</p>' +
+      '<fieldset class="fr-fieldset"><legend class="fr-fieldset__legend fr-text--regular">Niveau de gestion<span class="fr-hint-text">Modifiable ensuite dans Réglages › Dépenses. Les colonnes du budget public s\'ajoutent à la demande.</span></legend>' +
+      '<div class="fr-fieldset__element"><div class="fr-radio-group"><input type="radio" id="inst-simple" name="inst-niveau" value="simple" checked><label class="fr-label" for="inst-simple">Budget simple<span class="fr-hint-text">Une enveloppe, avec ses lignes prévues, engagées et payées.</span></label></div></div>' +
+      '<div class="fr-fieldset__element"><div class="fr-radio-group"><input type="radio" id="inst-public" name="inst-niveau" value="public"><label class="fr-label" for="inst-public">Budget de service public<span class="fr-hint-text">Ajoute programme et BOP, AE et CP distincts, budgets sur plusieurs exercices. Ces trois options se règlent ensuite une à une.</span></label></div></div></fieldset>' +
       '<ul class="fr-btns-group fr-btns-group--inline-md"><li><button type="button" class="fr-btn" data-installer="vide">Créer les tables</button></li>' +
       '<li><button type="button" class="fr-btn fr-btn--secondary" data-installer="exemple">Créer les tables avec un exemple fictif</button></li></ul>';
   }
@@ -693,7 +699,7 @@
   }
 
   function installer(exemple) {
-    var sch = schemaDoc(!!exemple), a = [];
+    var pub = !!document.querySelector('input[name=inst-niveau][value=public]:checked'), sch = schemaDoc({ bop: pub, aecp: pub, pluri: pub }), a = [];
     ['Budgets', 'Budget_lignes'].forEach(function (t) {
       if (!aTable(t)) a.push(['AddTable', t, sch[t].map(function (c) { return Object.assign({ id: c[0] }, donnee(c[1])); })]);
       else sch[t].forEach(function (c) { if (!aColonne(t, c[0])) a.push(['AddColumn', t, c[0], donnee(c[1])]); });
@@ -702,7 +708,7 @@
       sch.calculs[t].forEach(function (c) { if (!aColonne(t, c[0])) a.push(['AddColumn', t, c[0], c[1]]); });
     });
     var cfg = { categories: C.categories };
-    if (exemple) { cfg.bop = true; cfg.aecp = true; cfg.pluri = true; }
+    if (pub) { cfg.niveau = 'public'; cfg.bop = true; cfg.aecp = true; cfg.pluri = true; }
     if (!aColonne('Budgets', NOM_COLONNE_CONFIG)) a.push(['AddColumn', 'Budgets', NOM_COLONNE_CONFIG, donnee({ type: 'Text', description: JSON.stringify(cfg) })]);
     return appliquerDoc(a).then(function () {
       if (!exemple) return null;
@@ -710,12 +716,14 @@
         // Exemple fictif : budgets sans projet (ceux du document ne sont pas touchés), auteur anonyme.
         var bs = j.tables.Budgets.map(function (b) { return relatives(Object.assign({}, b)); });
         var cols = { Intitule: [], Programme: [], BOP: [], Exercice: [], Pluriannuel: [], Exercice_fin: [], Montant_alloue: [], CP_alloues: [], Gestionnaires: [], Communication: [], Message_public: [], Notes: [], Cree_par: [] };
+        var nomsB = sch.Budgets.map(function (c) { return c[0]; }); Object.keys(cols).forEach(function (k) { if (nomsB.indexOf(k) < 0) delete cols[k]; });
         bs.forEach(function (b) { Object.keys(cols).forEach(function (k) { cols[k].push(k === 'Cree_par' ? 'exemple@exemple.fr' : (b[k] === undefined ? null : b[k])); }); });
         return appliquerDoc([['BulkAddRecord', 'Budgets', bs.map(function () { return null; }), cols]]).then(function (res) {
           var ids = (res && res.retValues && res.retValues[0]) || [], corr = {};
           bs.forEach(function (b, i) { corr[b.id] = ids[i]; });
           var ls = j.tables.Budget_lignes.map(function (l) { return relatives(Object.assign({}, l)); });
           var lc = { Budget: [], Libelle: [], Nature: [], Categorie: [], Montant_prevu: [], Montant_engage: [], Montant_paye: [], CP_prevus: [], Exercice: [], Date: [], Tiers: [], Reference: [], Annule: [], Notes: [], Cree_par: [] };
+          var nomsL = sch.Budget_lignes.map(function (c) { return c[0]; }); Object.keys(lc).forEach(function (k) { if (nomsL.indexOf(k) < 0) delete lc[k]; });
           ls.forEach(function (l) { Object.keys(lc).forEach(function (k) { lc[k].push(k === 'Budget' ? (corr[l.Budget] || 0) : k === 'Cree_par' ? 'exemple@exemple.fr' : (l[k] === undefined ? null : l[k])); }); });
           return appliquerDoc([['BulkAddRecord', 'Budget_lignes', ls.map(function () { return null; }), lc]]);
         });
@@ -743,7 +751,9 @@
   }
   function lireReglagesSaisis(b) {
     var cat = document.getElementById('rg-cat'), seuil = document.getElementById('rg-seuil');
+    var niv = document.querySelector('input[name=rg-niveau]:checked'); if (niv) { if (niv.value === 'public') b.niveau = 'public'; else delete b.niveau; }
     ['bop', 'aecp', 'pluri'].forEach(function (k) { var c = document.getElementById('rg-' + k); if (c) { if (c.checked) b[k] = true; else delete b[k]; } });
+    ['recettes', 'repartition'].forEach(function (k) { var c = document.getElementById('rg-' + k); if (c) { if (c.checked) delete b[k]; else b[k] = false; } });
     delete b.lolf;
     if (cat) { var l = cat.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); if (l.length) b.categories = l; else delete b.categories; }
     if (seuil) { var s = num(seuil.value); if (s > 0 && s <= 100) b.seuil = s; else delete b.seuil; }
@@ -755,8 +765,11 @@
     return '<div class="cl-panneau"><p class="fr-text--sm">Réservé aux propriétaires du document. Enregistré dans la description de la colonne <code>' + NOM_COLONNE_CONFIG + '</code> de la table Budgets.</p>' + '<p class="fr-text--sm">Le sous-onglet Dépenses règle les catégories et l\'alerte de consommation ; Données règle les tables partagées et les règles d\'accès.</p>' +
       (window.DemoLab ? window.DemoLab.section(b.demonstration) : '') + '</div>';
   }
-  function optionReglage(k, titre, aide) {
-    return '<div class="fr-checkbox-group fr-mb-2w"><input type="checkbox" id="rg-' + k + '"' + (brouillon[k] === true ? ' checked' : '') + '><label class="fr-label" for="rg-' + k + '">' + esc(titre) + '<span class="fr-hint-text">' + esc(aide) + '</span></label></div>';
+  function niveauRadio(v, titre, aide) {
+    return '<div class="fr-fieldset__element"><div class="fr-radio-group"><input type="radio" id="rg-niveau-' + v + '" name="rg-niveau" value="' + v + '"' + ((brouillon.niveau === 'public' ? 'public' : 'simple') === v ? ' checked' : '') + '><label class="fr-label" for="rg-niveau-' + v + '">' + esc(titre) + '<span class="fr-hint-text">' + esc(aide) + '</span></label></div></div>';
+  }
+  function optionReglage(k, titre, aide, coche) {
+    return '<div class="fr-checkbox-group fr-mb-2w"><input type="checkbox" id="rg-' + k + '"' + ((coche === undefined ? brouillon[k] === true : coche) ? ' checked' : '') + '><label class="fr-label" for="rg-' + k + '">' + esc(titre) + '<span class="fr-hint-text">' + esc(aide) + '</span></label></div>';
   }
   // Page « Comprendre » des réglages : tout le vocabulaire et un exemple chiffré, quelles que soient les options cochées.
   function comprendreComplet() {
@@ -767,12 +780,18 @@
   function reglagesDepenses() {
     var b = brouillon;
     return '<div class="cl-panneau">' +
-      '<section><h2 class="fr-h5">Vocabulaire et calculs du budget public</h2>' +
-      '<p class="fr-text--sm">Chaque option est indépendante : cochez seulement ce qui correspond à votre contexte. Rien n\'est coché par défaut : le suivi reste alors celui d\'une enveloppe simple (prévu, engagé, payé). Si une option demande des colonnes absentes, le widget propose de les ajouter, sans rien renommer ni supprimer.</p>' +
-      optionReglage('bop', 'Programme et BOP', 'Ajoute le programme et le BOP (budget opérationnel de programme) à chaque budget, avec un filtre, une recherche et une synthèse par BOP.') +
-      optionReglage('aecp', 'AE et CP distincts', 'Sépare les autorisations d\'engagement (AE) des crédits de paiement (CP) : CP alloués, CP prévus, reste à engager, CP disponibles et reste à payer.') +
-      optionReglage('pluri', 'Budgets sur plusieurs exercices', 'Ajoute une case « Budget pluriannuel » sur chaque budget. Cochée, elle donne accès au dernier exercice, à l\'exercice de chaque ligne et à l\'échéancier.') +
-      comprendreComplet() + '</section>' +
+      '<section><h2 class="fr-h5">Niveau de gestion</h2>' +
+      '<fieldset class="fr-fieldset"><legend class="fr-fieldset__legend fr-text--regular">Choisissez le niveau qui correspond à votre usage. Vous pouvez en changer quand vous voulez : rien n\'est supprimé.</legend>' +
+      niveauRadio('simple', 'Budget simple', 'Une enveloppe, avec ses lignes prévues, engagées et payées. Vocabulaire courant.') +
+      niveauRadio('public', 'Budget de service public', 'Pour une gestion en programmes, BOP, autorisations d\'engagement et crédits de paiement. Cochez ci-dessous ce dont vous avez besoin.') + '</fieldset>' +
+      (b.niveau === 'public' ?
+        optionReglage('bop', 'Programme et BOP', 'Ajoute le programme et le BOP (budget opérationnel de programme) à chaque budget, avec un filtre, une recherche et une synthèse par BOP.') +
+        optionReglage('aecp', 'AE et CP distincts', 'Sépare les autorisations d\'engagement (AE) des crédits de paiement (CP) : CP alloués, CP prévus, reste à engager, CP disponibles et reste à payer.') +
+        optionReglage('pluri', 'Budgets sur plusieurs exercices', 'Ajoute une case « Budget pluriannuel » sur chaque budget. Cochée, elle donne accès au dernier exercice, à l\'exercice de chaque ligne et à l\'échéancier.') +
+        '<p class="fr-text--sm">Si une option demande des colonnes absentes du document, le widget le signale et propose de les ajouter, sans rien renommer ni supprimer.</p>' + comprendreComplet() : '') + '</section>' +
+      '<section><h2 class="fr-h5">Affichage</h2>' +
+      optionReglage('recettes', 'Suivre les recettes et cofinancements', 'Permet de saisir des lignes de recette (cofinancement, participation) à côté des dépenses. Décoché, seules les dépenses sont proposées ; les recettes déjà saisies restent affichées.', b.recettes !== false) +
+      optionReglage('repartition', 'Montrer la répartition par catégorie', 'Affiche, sur la fiche d\'un budget, la répartition des dépenses prévues par catégorie.', b.repartition !== false) + '</section>' +
       '<section><h2 class="fr-h5">Catégories de dépenses</h2>' +
       '<div class="fr-input-group"><label class="fr-label" for="rg-cat">Catégories<span class="fr-hint-text">Une par ligne. Elles servent à la saisie des lignes et à la répartition communiquée. Une catégorie retirée reste sur les lignes qui l\'utilisent.</span></label>' +
       '<textarea class="fr-input" rows="8" id="rg-cat">' + esc((b.categories || K.DEFAUTS.categories).join('\n')) + '</textarea></div></section>' +
@@ -916,6 +935,13 @@
     }
   });
   document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t && t.name === 'rg-niveau' && brouillon) {
+      lireReglagesSaisis(brouillon);
+      if (brouillon.niveau === 'public' && !brouillon.bop && !brouillon.aecp && !brouillon.pluri) { brouillon.bop = true; brouillon.aecp = true; brouillon.pluri = true; }
+      if (configLab) configLab.rafraichir('depenses');
+      return;
+    }
     var el = e.target;
     if (!app.contains(el)) return;
     var f = el.getAttribute('data-filtre');

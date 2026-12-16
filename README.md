@@ -20,9 +20,18 @@ Chaque ligne avance en trois étapes : **prévu** (devis, estimation), **engagé
 
 Alertes : prévu au-delà de l'enveloppe, engagé au-delà de l'enveloppe, enveloppe engagée au-delà d'un seuil réglable (90 % par défaut). Elles portent toujours un texte, jamais une couleur seule.
 
-## Budget public : trois options indépendantes
+## Niveau de gestion : simple ou service public
 
-Rien n'est coché par défaut : le suivi est alors celui d'une enveloppe simple (prévu, engagé, payé). Dans *Réglages › Dépenses*, trois options se cochent séparément, selon le contexte. Si une option demande des colonnes absentes du document, le widget le signale et propose de les ajouter, sans rien renommer ni supprimer.
+Le niveau se choisit à l'installation, puis dans *Réglages › Dépenses*, et se change à tout moment sans rien supprimer.
+
+- **Budget simple** (par défaut) : une enveloppe avec ses lignes prévues, engagées et payées, en vocabulaire courant.
+- **Budget de service public** : donne accès à trois options, décrites ci-dessous. Revenir au niveau simple masque ces options sans effacer ni les données ni les cases cochées.
+
+Deux réglages d'affichage valent pour les deux niveaux : *Suivre les recettes et cofinancements* et *Montrer la répartition par catégorie* (tous deux cochés par défaut).
+
+### Les trois options du service public
+
+Dans *Réglages › Dépenses*, au niveau service public, trois options se cochent séparément, selon le contexte. Si une option demande des colonnes absentes du document, le widget le signale et propose de les ajouter, sans rien renommer ni supprimer.
 
 | Option | Ce qu'elle ajoute |
 | --- | --- |

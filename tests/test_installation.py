@@ -137,7 +137,7 @@ with sync_playwright() as p:
     # H. Document d'une version précédente (sans les colonnes du budget de l'État), réglage activé : alerte, complément sans casse, saisie
     NOUVELLES_B = ['Programme', 'BOP', 'Pluriannuel', 'Exercice_fin', 'CP_alloues', 'CP_prevu', 'CP_disponible', 'Reste_a_payer']
     t5 = tables_depuis(node('K.schema({})'))
-    t5['Budgets']['colonnes']['Config_budget'] = {'type': 'Text', 'description': json.dumps({'bop': True, 'aecp': True, 'pluri': True})}
+    t5['Budgets']['colonnes']['Config_budget'] = {'type': 'Text', 'description': json.dumps({'niveau': 'public', 'bop': True, 'aecp': True, 'pluri': True})}
     t5['Budgets']['lignes'] = [{'id': 1, 'Intitule': 'Budget ancien', 'Montant_alloue': 2000, 'Communication': 'Non communiqué', 'Exercice': 2026, 'Acces': ['L', 'test@exemple.fr']}]
     t5['Budget_lignes']['lignes'] = [{'id': 1, 'Budget': 1, 'Libelle': 'Achat ancien', 'Nature': 'Dépense', 'Montant_prevu': 500, 'Montant_engage': 500, 'Montant_paye': 100}]
     pg, f, err = ouvrir(b, t5)
@@ -189,7 +189,7 @@ with sync_playwright() as p:
     f.locator('[data-action=modifier-budget]').click(); pg.wait_for_timeout(200)
     verifier('I. sans option : formulaire sans programme, CP ni case pluriannuelle', all(f.locator('form[data-form=budget] [name=' + n + ']').count() == 0 for n in ['Programme', 'BOP', 'CP_alloues', 'Pluriannuel', 'Exercice_fin']))
     verifier('I. sans option : aucune erreur', not err); pg.close()
-    t7 = tables_depuis(node('K.schema({pluri:true})')); t7['Budgets']['colonnes']['Config_budget'] = {'type': 'Text', 'description': json.dumps({'pluri': True})}
+    t7 = tables_depuis(node('K.schema({pluri:true})')); t7['Budgets']['colonnes']['Config_budget'] = {'type': 'Text', 'description': json.dumps({'niveau': 'public', 'pluri': True})}
     t7['Budgets']['lignes'] = [{'id': 1, 'Intitule': 'Budget annuel', 'Montant_alloue': 2000, 'Communication': 'Non communiqué', 'Exercice': 2026, 'Acces': ['L', 'test@exemple.fr']},
                                {'id': 2, 'Intitule': 'Budget sur trois ans', 'Montant_alloue': 3000, 'Communication': 'Non communiqué', 'Exercice': 2026, 'Pluriannuel': True, 'Exercice_fin': 2028, 'Acces': ['L', 'test@exemple.fr']}]
     t7['Budget_lignes']['lignes'] = [{'id': 1, 'Budget': 1, 'Libelle': 'Ligne annuelle', 'Nature': 'Dépense', 'Montant_prevu': 500, 'Montant_engage': 500, 'Montant_paye': 100, 'Exercice': 2026},
@@ -208,5 +208,20 @@ with sync_playwright() as p:
     f.get_by_role('button', name='Ajouter une ligne').click(); pg.wait_for_timeout(200)
     verifier('I. budget pluriannuel : exercice par ligne proposé, pas de CP', f.locator('form[data-form=ligne] input[name=Exercice]').count() == 1 and f.locator('form[data-form=ligne] input[name=CP_prevus]').count() == 0)
     verifier('I. plusieurs exercices seuls : aucune erreur', not err); pg.close()
+    # J. Installation au niveau « service public », avec l'exemple ; options mémorisées mais ignorées au niveau simple
+    pg, f, err = ouvrir(b, {'Table1': {'colonnes': {'A': {'type': 'Text'}}, 'lignes': []}})
+    verifier('J. écran d\'installation : niveau simple par défaut', f.locator('#inst-simple').is_checked() and not f.locator('#inst-public').is_checked())
+    f.locator('label[for=inst-public]').click()
+    f.get_by_role('button', name='Créer les tables avec un exemple fictif').click(); pg.wait_for_timeout(2000)
+    d = doc(pg); bc = d['Budgets']['colonnes']; cfg = json.loads(bc['Config_budget'].get('description') or '{}')
+    verifier('J. niveau public : colonnes du budget public créées, réglages enregistrés', all(c in bc for c in ['Programme', 'BOP', 'Pluriannuel', 'Exercice_fin', 'CP_alloues', 'CP_disponible']) and cfg.get('niveau') == 'public' and cfg.get('aecp') is True)
+    verifier('J. exemple chargé avec programme et BOP', any(l.get('BOP') for l in d['Budgets']['lignes']) and 'AE allouées' in texte(f))
+    verifier('J. aucune erreur', not err); pg.close()
+    t8 = tables_depuis(node('K.schema({pluri:true})')); t8['Budgets']['colonnes']['Config_budget'] = {'type': 'Text', 'description': json.dumps({'pluri': True, 'aecp': True})}
+    t8['Budgets']['lignes'] = [{'id': 1, 'Intitule': 'Budget simple', 'Montant_alloue': 2000, 'Communication': 'Non communiqué', 'Exercice': 2026, 'Pluriannuel': True, 'Acces': ['L', 'test@exemple.fr']}]
+    pg, f, err = ouvrir(b, t8)
+    x = texte(f)
+    verifier('J. niveau simple : options mémorisées sans effet', 'AE ' not in x and 'Exercices' not in x and 'Budget simple' in x)
+    verifier('J. niveau simple : aucune erreur', not err); pg.close()
     b.close()
 print(f'{ok} OK, {ko} échec(s)'); sys.exit(1 if ko else 0)

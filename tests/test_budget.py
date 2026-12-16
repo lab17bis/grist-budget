@@ -92,6 +92,12 @@ with sync_playwright() as p:
     # Réglages et données
     pg.locator('.cl-barre .cl-onglets label', has_text='Réglages').click(); pg.wait_for_timeout(300)
     verifier('réglages : catégories et seuil', pg.locator('#rg-cat').count() == 1 and pg.locator('#rg-seuil').count() == 1)
+    pg.locator('.cl-barre label', has_text='Dépenses').click(); pg.wait_for_timeout(300)
+    verifier('réglages : niveau public coché, trois options, réglages d\'affichage', pg.locator('#rg-niveau-public').is_checked() and all(pg.locator('#rg-' + k).count() == 1 for k in ['bop', 'aecp', 'pluri', 'recettes', 'repartition']))
+    pg.locator('label[for=rg-niveau-simple]').click(); pg.wait_for_timeout(300)
+    verifier('réglages : niveau simple masque les options du budget public', pg.locator('#rg-bop').count() == 0 and pg.locator('#rg-aecp').count() == 0 and pg.locator('#rg-pluri').count() == 0 and pg.locator('#rg-recettes').count() == 1)
+    pg.locator('label[for=rg-niveau-public]').click(); pg.wait_for_timeout(300)
+    verifier('réglages : retour au niveau public, options conservées', pg.locator('#rg-aecp').is_checked() and pg.locator('#rg-pluri').is_checked())
     pg.locator('.cl-barre label', has_text='Données').click(); pg.wait_for_timeout(300)
     t = pg.locator('body').inner_text()
     verifier('données : règles proposées listées', 'Le détail d\'un budget n\'est visible que par son équipe'.lower() in t.lower() or 'équipe du budget' in t)
