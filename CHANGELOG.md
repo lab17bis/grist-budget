@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## 2026-12-18 (détail du compteur de visites)
+- Compteur de visites : `commun/visites.js` recopié (nouvel appel facultatif `VisitesLab.evenement()` pour compter une action sur un élément ; colonnes `Action` et `Element` de la table `Visites`, ajoutées par le bouton *Activer le suivi détaillé* de l'onglet Statistiques ; un document sans ces colonnes continue de fonctionner tel quel). Cet outil ne compte aucun élément : rien ne change pour lui ; la case du détail se règle dans l'onglet Statistiques quand il en a un.
+
 ## 2026-12-16 (niveau de gestion)
 - Choix du niveau à l'installation et dans Réglages › Dépenses : « Budget simple » (par défaut) ou « Budget de service public ». Les trois options du budget public (programme et BOP, AE et CP, plusieurs exercices) n'existent qu'à ce niveau ; revenir au niveau simple les masque sans rien perdre.
 - Deux réglages d'affichage : suivre les recettes et cofinancements, montrer la répartition par catégorie.
