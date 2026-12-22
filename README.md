@@ -200,6 +200,12 @@ GRIST_URL=http://localhost:8484 python3 tests/test_regles_grist.py  # règles d'
 
 La version servie par GitHub Pages est figée dans `v1/` (`sh outils/figer-version.sh 1`) quand les tests passent.
 
+## Version stable et version d'essai
+
+L'adresse `…/v1/` est la version stable : c'est la seule à utiliser dans un document en service. L'adresse sans numéro suit la version en cours et sert à essayer les nouveautés.
+
+Pour publier une nouvelle version stable : essayez d'abord à l'adresse sans numéro, puis lancez `sh outils/publier-version.sh 1` (ou `2` pour une version qui change les tables). Le script contrôle les pages, copie la version, pose une étiquette et publie. En cas de problème, `sh outils/revenir-version.sh <étiquette>` remet la version stable dans un état antérieur.
+
 ## Licence
 
 MIT. Conçu par le Lab 17 bis, le laboratoire d'innovation publique de l'académie de Reims.
