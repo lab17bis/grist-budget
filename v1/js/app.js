@@ -319,7 +319,7 @@
   // Montants d'une ligne de la liste : budgets de l'équipe (calculés sur les lignes) ou informations publiques.
   function tableauBudgets(bs) {
     var L = optAecp(), Bp = optBop(), P = optPluri();
-    var h = '<div class="fr-table fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Budgets</caption><thead><tr>' +
+    var h = '<div class="fr-table fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container" tabindex="0" role="group" aria-label="Tableau, défilement horizontal possible"><div class="fr-table__content"><table><caption>Budgets</caption><thead><tr>' +
       '<th scope="col">Budget</th><th scope="col">' + (P ? 'Exercices' : 'Exercice') + '</th><th scope="col" class="bg-num">' + (L ? 'AE allouées' : 'Alloué') + '</th><th scope="col" class="bg-num">' + (L ? 'AE engagées' : 'Engagé') + '</th>' +
       (L ? '<th scope="col" class="bg-num">CP alloués</th><th scope="col" class="bg-num">CP payés</th>' : '<th scope="col" class="bg-num">Payé</th>') + '<th scope="col">Consommation</th></tr></thead><tbody>';
     bs.forEach(function (b) {
@@ -344,7 +344,7 @@
     if (!g.some(function (x) { return x.bop; })) return '';
     var th = function (t, num) { return '<th scope="col"' + (num ? ' class="bg-num"' : '') + '>' + t + '</th>'; };
     var td = function (v, rouge) { return '<td class="bg-num' + (rouge ? ' bg-rouge' : '') + '">' + euros(v) + '</td>'; };
-    return '<section class="bg-bloc"><h2 class="fr-h5">Synthèse par BOP</h2><div class="fr-table fr-table--sm fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Synthèse par BOP</caption><thead><tr>' +
+    return '<section class="bg-bloc"><h2 class="fr-h5">Synthèse par BOP</h2><div class="fr-table fr-table--sm fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container" tabindex="0" role="group" aria-label="Tableau, défilement horizontal possible"><div class="fr-table__content"><table><caption>Synthèse par BOP</caption><thead><tr>' +
       th(terme('bop', 'BOP')) + th('Budgets', true) + (A ?
         th(terme('ae', 'AE') + ' allouées', true) + th(terme('ae', 'AE') + ' engagées', true) + th(terme('resteEngager', 'Reste à engager'), true) + th(terme('cp', 'CP') + ' alloués', true) + th(terme('cp', 'CP') + ' payés', true) + th(terme('cpDisponibles', 'CP disponibles'), true) + th(terme('restePayer', 'Reste à payer'), true) :
         th('Alloué', true) + th('Engagé', true) + th('Payé', true) + th('Reste à engager', true)) + '</tr></thead><tbody>' +
@@ -511,7 +511,7 @@
       '<td class="bg-num">' + r2(x.prevu) + '</td><td class="bg-num">' + r2(x.engage) + '</td><td class="bg-num">' + r2(x.paye) + '</td>'; };
     return '<section class="bg-bloc"><h2 class="fr-h5">Échéancier par exercice</h2>' +
       '<p class="fr-text--sm bg-gris">' + (A ? 'Les AE sont comptées à l\'exercice d\'engagement, les CP à l\'exercice de paiement. Une ligne par exercice pour un engagement qui se paie sur plusieurs années.' : 'Les montants de chaque ligne sont comptés à l\'exercice indiqué sur la ligne.') + '</p>' +
-      '<div class="fr-table fr-table--sm fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Échéancier par exercice</caption><thead><tr><th scope="col">Exercice</th>' +
+      '<div class="fr-table fr-table--sm fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container" tabindex="0" role="group" aria-label="Tableau, défilement horizontal possible"><div class="fr-table__content"><table><caption>Échéancier par exercice</caption><thead><tr><th scope="col">Exercice</th>' +
       (A ? th('AE engagées') + th('CP prévus') + th('CP payés') + th('CP restant à payer') : th('Prévu') + th('Engagé') + th('Payé')) + '</tr></thead><tbody>' +
       e.map(function (x) { return '<tr><td>' + (x.exercice || '<span class="bg-gris">Sans exercice</span>') + '</td>' + cel(x) + '</tr>'; }).join('') +
       '<tr class="bg-total-ligne"><th scope="row">Total</th>' + cel(tot) + '</tr></tbody></table></div></div></div></div></section>';
@@ -521,7 +521,7 @@
     if (!r.length) return '';
     var total = r.reduce(function (s, x) { return s + x.prevu; }, 0);
     return '<section class="bg-bloc"><h2 class="fr-h5">Répartition des dépenses prévues</h2>' + barres(r, total, 'prevu') +
-      '<div class="fr-table fr-table--sm fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Répartition par catégorie</caption><thead><tr><th scope="col">Catégorie</th><th scope="col" class="bg-num">Prévu</th><th scope="col" class="bg-num">Engagé</th><th scope="col" class="bg-num">Payé</th></tr></thead><tbody>' +
+      '<div class="fr-table fr-table--sm fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container" tabindex="0" role="group" aria-label="Tableau, défilement horizontal possible"><div class="fr-table__content"><table><caption>Répartition par catégorie</caption><thead><tr><th scope="col">Catégorie</th><th scope="col" class="bg-num">Prévu</th><th scope="col" class="bg-num">Engagé</th><th scope="col" class="bg-num">Payé</th></tr></thead><tbody>' +
       r.map(function (x) { return '<tr><td>' + esc(x.categorie) + '</td><td class="bg-num">' + euros(x.prevu) + '</td><td class="bg-num">' + euros(x.engage) + '</td><td class="bg-num">' + euros(x.paye) + '</td></tr>'; }).join('') +
       '</tbody></table></div></div></div></div></section>';
   }
@@ -546,7 +546,7 @@
         return '<option value="' + o[0] + '"' + (f === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
     if (!vues.length) return h + '<p class="bg-vide">' + (ls.length ? 'Aucune ligne pour ce filtre.' : 'Aucune ligne pour l\'instant. Ajoutez les dépenses prévues, puis faites-les avancer : engagé (commande, convention), payé (facture réglée).') + '</p></section>';
     var A = optAecp(), P = lignePluri(b), compact = A || optPluri();
-    h += '<div class="fr-table fr-table--sm fr-table--no-caption bg-table bg-table--serre"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Lignes du budget</caption><thead><tr>' +
+    h += '<div class="fr-table fr-table--sm fr-table--no-caption bg-table bg-table--serre"><div class="fr-table__wrapper"><div class="fr-table__container" tabindex="0" role="group" aria-label="Tableau, défilement horizontal possible"><div class="fr-table__content"><table><caption>Lignes du budget</caption><thead><tr>' +
       '<th scope="col">Libellé</th>' + (compact ? '' : '<th scope="col">Catégorie</th><th scope="col">Date</th>') + (P ? '<th scope="col">Exercice</th>' : '') + (A ? '<th scope="col" class="bg-num">AE prévues</th><th scope="col" class="bg-num">AE engagées</th><th scope="col" class="bg-num">CP prévus</th><th scope="col" class="bg-num">CP payés</th>' :
         '<th scope="col" class="bg-num">Prévu</th><th scope="col" class="bg-num">Engagé</th><th scope="col" class="bg-num">Payé</th>') + '<th scope="col">État</th><th scope="col"><span class="fr-sr-only">Actions</span></th></tr></thead><tbody>';
     vues.forEach(function (l) {
