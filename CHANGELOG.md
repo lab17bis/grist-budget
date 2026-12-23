@@ -1,8 +1,8 @@
 # Journal des modifications
 
-## Version 2, 2026-12-23
+## 2026-12-24
 
-- Version 2 : une nouvelle adresse, `v2/`. La version 1 reste en service, inchangée. Pour changer, remplacez `v1` par `v2` dans l'adresse du widget ; tables et réglages sont repris tels quels.
+- Prêt pour une future version : quand le dépôt en annonce une, les propriétaires du document peuvent changer de version depuis l'éditeur, sans rien recopier. Rien ne s'affiche pour l'instant.
 - Rythme de dépense : la courbe de l'engagé face au temps écoulé de l'exercice.
 - Importer des lignes depuis un tableur (CSV ou copier-coller) : colonnes à associer, aperçu, montants ambigus signalés au lieu d'être devinés, doublons repérés.
 - Bandeau de chiffres harmonisé dans tous les widgets : même présentation, mêmes repères au téléphone et en thème sombre.
