@@ -110,4 +110,12 @@ abbr[title] { text-decoration: underline dotted; cursor: help; }
 @media print {
   #entete, #pied, .bg-filtres, .bg-comprendre, .bg-evitement, #bg-demo { display: none !important; }
   .bg-table .fr-table__container, .bg-table .fr-table__content { overflow: visible !important; }
+  /* Fiche : l'en-tête, les chiffres et les tableaux, datés ; aucune commande. */
+  .bg-imprime-fiche:not(:has(.cl-apercu > header)) #entete { display: block !important; }
+  .bg-imprime-fiche .bg-papier { display: block; }
+  .bg-imprime-fiche #bg-app > p:has(> [data-vue]), .bg-actions, .bg-outils, .bg-filtre-lignes, .bg-formulaire, .bg-titre-ligne button, .bg-alerte { display: none !important; }
+  .bg-imprime-fiche .bg-table--serre th:last-child, .bg-ecran { display: none; }
+  .bg-imprime-fiche .bg-bloc { break-inside: avoid; }
 }
+.bg-papier { display: none; margin: 0 0 .5rem; }
+@media print { .bg-papier { color: #3a3a3a; } }
