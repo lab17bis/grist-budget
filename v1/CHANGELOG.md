@@ -1,5 +1,24 @@
 # Journal des modifications
 
+## 2026-12-23
+
+- Les personnes qui ne sont pas propriétaires ne voient plus d'avertissement à tort (document à mettre à jour, colonnes manquantes, règles à installer) : Grist leur masque ces informations, le widget ne peut pas conclure.
+- Tableau plus large que l'écran : il défile aussi au clavier dans Safari.
+- Reconduire un budget sur l'exercice suivant : pièces jointes, montants et lignes prévues au choix ; le nouveau budget n'est pas communiqué.
+- Fiche d'un budget : « Exporter » (tableau des lignes, impression) et mise en page imprimée propre à la fiche.
+- Chaque écran a son adresse : le bouton Retour du navigateur fonctionne et une page se partage par son lien (hors de Grist ; dans Grist, l'adresse visible reste celle du document).
+- Un champ obligatoire vide ou mal rempli est signalé sous le champ, et le curseur s'y place.
+- Clavier et lecteurs d'écran : à chaque changement d'écran, le titre reçoit le focus ; il est repris dans le titre de l'onglet du navigateur. Seuls les messages courts sont annoncés, pas la page entière.
+- Thème clair, sombre ou automatique : un seul choix dans le pied de page, commun à tous les widgets.
+- Bouton « Exporter », le même dans tous les widgets : tableau (CSV), image, impression ou PDF, copie. Les fichiers sont fabriqués dans le navigateur, avec les filtres en cours.
+- Pied de page : liens obligatoires (mentions légales, données personnelles, cookies) et déclaration d'accessibilité à renseigner dans « En-tête et pied » ; la déclaration suit le modèle officiel et s'affiche depuis la mention du pied de page. L'onglet Publication signale ce qui manque pour une page publique.
+- Volets dépliants : présentation de l'accordéon du DSFR.
+- Navigation principale du DSFR, sur une seule ligne, y compris sur téléphone.
+- Éditeur : la barre et ses rubriques suivent le DSFR (navigation principale, puis onglets posés sur le panneau) ; « Enregistrer » est centré dans sa ligne ; sur un écran étroit, la navigation passe dessous et défile.
+- Tableaux : toutes les colonnes sont visibles sur ordinateur, sans défilement ; l'intitulé passe à la ligne.
+- Boutons d'une fiche alignés à gauche avec le texte.
+- Champs d'une même rangée alignés, quelle que soit la longueur des libellés et des aides.
+
 ## 2026-12-22 (corrections issues de l'audit)
 - Réglages : fermer ou recharger la page avec des réglages non enregistrés demande une confirmation. (Changer de page dans Grist retire le widget sans prévenir : aucun widget ne peut l'empêcher.)
 - Accessibilité des réglages : la rubrique ouverte est annoncée comme titre et comme zone principale de la page.
