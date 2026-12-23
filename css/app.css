@@ -7,7 +7,7 @@ body { background: var(--background-alt-grey); color: var(--text-default-grey); 
 .bg-evitement:focus { left: 1rem; top: .5rem; z-index: 10; background: var(--background-default-grey); }
 .bg-alerte { margin-bottom: 1rem; }
 .bg-titre-ligne { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem 1rem; }
-.bg-titre-ligne .fr-btns-group { margin: 0; }
+.bg-titre-ligne .fr-btns-group { margin: 0 -.5rem; }
 .bg-gris { color: var(--text-mention-grey); }
 .bg-vide { color: var(--text-mention-grey); font-size: .875rem; }
 .bg-pre { white-space: pre-line; }

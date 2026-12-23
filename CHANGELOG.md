@@ -2,6 +2,7 @@
 
 ## En essai (adresse sans numéro, pas encore dans v1)
 - Tableaux : toutes les colonnes sont visibles sur ordinateur, sans défilement ; l'intitulé passe à la ligne.
+- Boutons d'une fiche alignés à gauche avec le texte.
 - Champs d'une même rangée alignés, quelle que soit la longueur des libellés et des aides.
 
 ## 2026-12-22 (corrections issues de l'audit)
