@@ -316,6 +316,20 @@
   // --- Liste des budgets -------------------------------------------------------
 
   // Montants d'une ligne de la liste : budgets de l'équipe (calculés sur les lignes) ou informations publiques.
+  // Export du tableau affiché : mêmes filtres, et pour un budget dont on n'est pas de l'équipe, seulement ce qu'il communique.
+  window.ExportLab.definir('budgets', {
+    imprimer: function () { window.print(); },
+    csv: function () {
+      var L = optAecp(), Bp = optBop(), P = optPluri();
+      return window.ExportLab.csv('budgets', [['Budget'].concat(Bp ? ['Programme', 'BOP'] : [], ['Projet', 'Volet', P ? 'Exercices' : 'Exercice', L ? 'AE allouées (€)' : 'Alloué (€)', L ? 'AE engagées (€)' : 'Engagé (€)'], L ? ['CP alloués (€)', 'CP payés (€)'] : ['Payé (€)'])].concat(budgetsFiltres().map(function (b) {
+        var tete = [b.Intitule || 'Budget sans intitulé'].concat(Bp ? [b.Programme || '', b.BOP || ''] : [], [nomProjet(b) || '', nomVolet(b) || '', P ? K.exercicesDe(b) : (b.Exercice || '')]);
+        if (!membre(b)) { var c = K.communication(b, null); return tete.concat([c ? num(c.montant) : '', ''], L ? [''] : [], [c ? num(c.realise) : '']); }
+        var t = K.totaux(b, lignesDu(b));
+        return tete.concat([t.alloue, t.engage], L ? [t.cpAlloues] : [], [t.paye]);
+      })));
+    }
+  });
+
   function tableauBudgets(bs) {
     var L = optAecp(), Bp = optBop(), P = optPluri();
     var h = '<div class="fr-table fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container" tabindex="0" role="group" aria-label="Tableau, défilement horizontal possible"><div class="fr-table__content"><table><caption>Budgets</caption><thead><tr>' +
@@ -358,8 +372,8 @@
     var bs = budgetsFiltres(), lisibles = bs.filter(membre), L = optAecp(), Bp = optBop();
     var tot = lisibles.reduce(function (s, b) { var t = K.totaux(b, lignesDu(b)); s.alloue += t.alloue; s.engage += t.engage; s.paye += t.paye; s.cpAlloues += t.cpAlloues; return s; }, { alloue: 0, engage: 0, paye: 0, cpAlloues: 0 });
     var ex = exercices(), projets = (data.Projets || []).filter(function (p) { return (data.Budgets || []).some(function (b) { return num(b.Projet) === p.id; }); }), lb = Bp ? bops() : [];
-    var h = '<div class="bg-titre-ligne"><h1 class="fr-h3">Budgets</h1>' +
-      '<button type="button" class="fr-btn fr-icon-add-line fr-btn--icon-left gp-ecriture" data-action="nouveau-budget">Nouveau budget</button></div>';
+    var h = '<div class="bg-titre-ligne"><h1 class="fr-h3">Budgets</h1><div class="lab-gestes">' + (bs.length ? window.ExportLab.bouton('budgets', { csv: true, imprimer: true }) : '') +
+      '<button type="button" class="fr-btn fr-icon-add-line fr-btn--icon-left gp-ecriture" data-action="nouveau-budget">Nouveau budget</button></div></div>';
     if (etat.edition === 'nouveau') h += formulaireBudget(null);
     h += '<div class="bg-filtres">' +
       '<div class="fr-input-group"><label class="fr-label" for="bg-recherche">Rechercher</label><input class="fr-input" id="bg-recherche" data-filtre="recherche" value="' + esc(etat.filtres.recherche) + '" placeholder="' + (Bp ? 'Intitulé, BOP, programme, projet, volet' : 'Intitulé, projet, volet') + '"></div>' +
