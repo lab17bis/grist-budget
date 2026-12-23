@@ -150,7 +150,7 @@
       meta.colonnes = enLignes(m[1]);
       // Grist ne transmet les règles d'accès qu'aux personnes qui ont tous les droits (propriétaires).
       etat.aclLisible = (m[2].id || []).length > 0;
-      meta.memosACL = m[3] ? enLignes(m[3]).map(function (r) { return r.memo || ''; }) : null;
+      meta.memosACL = m[3] && (m[3].id || []).length ? enLignes(m[3]).map(function (r) { return r.memo || ''; }) : null;
       var c = colonne('Budgets', NOM_COLONNE_CONFIG);
       meta.colConfig = !!c;
       var r = {};

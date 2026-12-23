@@ -2,6 +2,8 @@
 
 ## En essai (adresse sans numéro, pas encore dans v1)
 
+- Les personnes qui ne sont pas propriétaires ne voient plus d'avertissement à tort (document à mettre à jour, colonnes manquantes, règles à installer) : Grist leur masque ces informations, le widget ne peut pas conclure.
+- Tableau plus large que l'écran : il défile aussi au clavier dans Safari.
 - Reconduire un budget sur l'exercice suivant : pièces jointes, montants et lignes prévues au choix ; le nouveau budget n'est pas communiqué.
 - Fiche d'un budget : « Exporter » (tableau des lignes, impression) et mise en page imprimée propre à la fiche.
 - Chaque écran a son adresse : le bouton Retour du navigateur fonctionne et une page se partage par son lien (hors de Grist ; dans Grist, l'adresse visible reste celle du document).
