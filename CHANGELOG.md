@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## Version 2, 2026-12-23
+
+- Version 2 : une nouvelle adresse, `v2/`. La version 1 reste en service, inchangée. Pour changer, remplacez `v1` par `v2` dans l'adresse du widget ; tables et réglages sont repris tels quels.
+- Rythme de dépense : la courbe de l'engagé face au temps écoulé de l'exercice.
+- Importer des lignes depuis un tableur (CSV ou copier-coller) : colonnes à associer, aperçu, montants ambigus signalés au lieu d'être devinés, doublons repérés.
+- Bandeau de chiffres harmonisé dans tous les widgets : même présentation, mêmes repères au téléphone et en thème sombre.
+
 ## 2026-12-23
 
 - Les personnes qui ne sont pas propriétaires ne voient plus d'avertissement à tort (document à mettre à jour, colonnes manquantes, règles à installer) : Grist leur masque ces informations, le widget ne peut pas conclure.

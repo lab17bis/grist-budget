@@ -92,5 +92,23 @@ verifier('schéma : colonnes Budget de l\'État', ['Programme', 'BOP', 'Pluriann
 verifier('schéma : sans option, aucune colonne du budget public', (function () { var n = K.schema({}); var t = n.Budgets.map(function (c) { return c[0]; }).concat(n.Budget_lignes.map(function (c) { return c[0]; }), n.calculs.Budgets.map(function (c) { return c[0]; })); return ['Programme', 'BOP', 'Pluriannuel', 'Exercice_fin', 'CP_alloues', 'CP_prevus', 'CP_prevu', 'CP_disponible', 'Reste_a_payer'].every(function (c) { return t.indexOf(c) < 0; }) && n.Budget_lignes.every(function (c) { return c[0] !== 'Exercice'; }); })());
 verifier('schéma : chaque option ajoute ses colonnes seulement', (function () { var a = K.schema({ bop: true }), c = K.schema({ aecp: true }), d = K.schema({ pluri: true }); var f = function (x) { return x.Budgets.concat(x.Budget_lignes, x.calculs.Budgets).map(function (y) { return y[0]; }); }; return f(a).indexOf('BOP') >= 0 && f(a).indexOf('CP_alloues') < 0 && f(c).indexOf('CP_alloues') >= 0 && f(c).indexOf('BOP') < 0 && f(d).indexOf('Pluriannuel') >= 0 && f(d).indexOf('Exercice_fin') >= 0 && f(d).indexOf('CP_prevus') < 0; })());
 verifier('règles : les colonnes Budget de l\'État sont masquées hors équipe', K.colonnesSensibles(['Programme', 'BOP', 'Exercice_fin', 'CP_alloues', 'CP_disponible', 'Reste_a_payer', 'Intitule']).join() === 'Programme,BOP,Exercice_fin,CP_alloues,CP_disponible,Reste_a_payer');
+// Rythme de la dépense
+var J = function (a, m, j) { return Date.UTC(a, m - 1, j) / 1000; };
+var br = { Montant_alloue: 12000, Exercice: 2026 };
+var lr = [{ Montant_engage: 3000, Date: J(2026, 2, 10) }, { Montant_engage: 3000, Date: J(2026, 5, 4) }, { Montant_engage: 900, Date: J(2026, 5, 4), Annule: true }, { Nature: 'Recette', Montant_engage: 5000, Date: J(2026, 1, 4) }, { Montant_prevu: 800, Date: J(2026, 6, 1) }];
+var r = K.rythme(br, lr, J(2026, 7, 2) + 43200);
+verifier('rythme : engagé cumulé des dépenses non annulées', r.engage === 6000 && r.points.length === 7 && r.points[0].engage === 0 && r.points[1].engage === 3000 && r.points[4].engage === 6000);
+verifier('rythme : la moitié de l\'année, la moitié de l\'enveloppe : juste', Math.abs(r.projete - 12000) < 60 && r.avis === 'juste');
+verifier('rythme : reste sans emploi et dépassement', K.rythme(br, lr, J(2026, 10, 1)).avis === 'reste' && K.rythme(br, lr, J(2026, 4, 1)).avis === 'depasse');
+verifier('rythme : pas de projection en début d\'année, ni sur un exercice clos', K.rythme(br, lr, J(2026, 2, 12)).projete === null && K.rythme(br, lr, J(2027, 3, 1)).projete === null && K.rythme(br, lr, J(2027, 3, 1)).clos);
+verifier('rythme : rien sans enveloppe, sans exercice, à venir, pluriannuel ou avec une seule ligne', [K.rythme({ Exercice: 2026 }, lr, J(2026, 7, 1)), K.rythme({ Montant_alloue: 5 }, lr, J(2026, 7, 1)), K.rythme(br, lr, J(2025, 7, 1)), K.rythme(Object.assign({ Pluriannuel: true, Exercice_fin: 2028 }, br), lr, J(2026, 7, 1)), K.rythme(br, lr.slice(0, 1), J(2026, 7, 1))].every(function (x) { return x === null; }));
+verifier('rythme : un engagement sans date est compté et signalé', K.rythme(br, lr.concat([{ Montant_engage: 1000 }]), J(2026, 7, 1)).sansDate === 1000);
+// Lecture d'un fichier CSV
+var I = require('../commun/importer.js');
+verifier('import : montants français et anglais', [['1 200,50 €', 1200.5], ['1.200,50', 1200.5], ['1200.5', 1200.5], ['1,234.56', 1234.56], ['12 345', 12345], ['-5,2', -5.2]].every(function (x) { return I.montant(x[0]) === x[1]; }) && I.montant('') === null);
+verifier('import : montant douteux signalé, pas deviné', ['4 50,00', 'abc', '1.500', '1,500', '12 €/mois'].every(function (x) { return I.montant(x) !== null && isNaN(I.montant(x)); }));
+verifier('import : dates', I.date('31/12/2026') === J(2026, 12, 31) && I.date('2026-12-31') === J(2026, 12, 31) && I.date('') === null && isNaN(I.date('31/02/2026')) && isNaN(I.date('mars')));
+var f = I.lire('\ufeffObjet;Montant\r\n"Livret ; guide";12\r\n;\r\n"Dit ""oui""";3');
+verifier('import : séparateur, guillemets, lignes vides', f.entetes.join('|') === 'Objet|Montant' && f.lignes.length === 2 && f.lignes[0][0] === 'Livret ; guide' && f.lignes[1][0] === 'Dit "oui"');
 console.log(ok + ' OK, ' + ko + ' échec(s)');
 process.exit(ko ? 1 : 0);
