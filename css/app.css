@@ -17,12 +17,6 @@ body { background: var(--background-alt-grey); color: var(--text-default-grey); 
 .bg-deux > *, .bg-trois > * { min-width: 0; }
 
 /* Navigation entre les vues */
-.bg-nav { margin-bottom: 1.5rem; box-shadow: inset 0 -1px 0 var(--border-default-grey); }
-.bg-nav__liste { display: flex; gap: .25rem; list-style: none; margin: 0; padding: 0; }
-.bg-nav__liste li { padding: 0; }
-.bg-nav__lien { background: none; border: 0; padding: .75rem 1rem; font-weight: 500; color: var(--text-mention-grey); cursor: pointer; }
-.bg-nav__lien:hover { background: var(--background-default-grey-hover); }
-.bg-nav__lien--actif { color: var(--text-active-blue-france); box-shadow: inset 0 -2px 0 var(--border-active-blue-france); }
 
 /* Filtres */
 .bg-filtres { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: 0 1rem; margin: 1rem 0; }

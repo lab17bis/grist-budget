@@ -1,6 +1,9 @@
 # Journal des modifications
 
 ## En essai (adresse sans numéro, pas encore dans v1)
+
+- Navigation principale du DSFR, sur une seule ligne, y compris sur téléphone.
+- Éditeur : la barre et ses rubriques suivent le DSFR (navigation principale, puis onglets posés sur le panneau) ; « Enregistrer » est centré dans sa ligne ; sur un écran étroit, la navigation passe dessous et défile.
 - Tableaux : toutes les colonnes sont visibles sur ordinateur, sans défilement ; l'intitulé passe à la ligne.
 - Boutons d'une fiche alignés à gauche avec le texte.
 - Champs d'une même rangée alignés, quelle que soit la longueur des libellés et des aides.

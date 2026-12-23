@@ -45,7 +45,7 @@ with sync_playwright() as p:
     verifier('démonstration : bandeau affiché', 'Document de démonstration' in txt)
     pg, f = ouvrir(b, t, erreurs, '#reglages'); pg.wait_for_timeout(600)
     if not f.locator('#rg-demo').count():
-        f.locator('.cl-barre .cl-onglets label', has_text='Réglages').first.click(); pg.wait_for_timeout(600)
+        f.locator('.cl-onglets button', has_text='Réglages').first.click(); pg.wait_for_timeout(600)
     verifier('réglages : case cochée', f.locator('#rg-demo').count() == 1 and f.locator('#rg-demo').is_checked())
     f.locator('label[for=rg-demo]').click(); f.get_by_role('button', name='Enregistrer').first.click(); pg.wait_for_timeout(1000)
     cfg = json.loads(doc(pg)['Budgets']['colonnes']['Config_budget'].get('description') or '{}')

@@ -295,10 +295,9 @@
   function navigation() {
     if (PUBLIC) return '';
     var o = [['liste', 'Budgets'], ['communication', 'Communication']];
-    return '<nav class="fr-tabs bg-nav" aria-label="Vues"><ul class="bg-nav__liste">' + o.map(function (x) {
-      var actif = etat.vue === x[0] || (x[0] === 'liste' && etat.vue === 'fiche');
-      return '<li><button type="button" class="bg-nav__lien' + (actif ? ' bg-nav__lien--actif' : '') + '" data-vue="' + x[0] + '"' + (actif ? ' aria-current="page"' : '') + '>' + x[1] + '</button></li>';
-    }).join('') + '</ul></nav>';
+    return window.NavLab.nav(o.map(function (x) {
+      return { libelle: x[1], attributs: 'data-vue="' + x[0] + '"', actif: etat.vue === x[0] || (x[0] === 'liste' && etat.vue === 'fiche') };
+    }), { libelle: 'Navigation des budgets', classe: 'bg-nav' });
   }
 
   function rendre() {
