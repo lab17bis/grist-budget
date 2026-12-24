@@ -297,10 +297,43 @@
     return r;
   }
 
+  // Rythme de la dépense sur un exercice : engagé cumulé mois par mois, et ce que donnerait la même allure jusqu'au 31 décembre.
+  // C'est un repère (prolongement d'une moyenne), pas une prévision comptable. maintenant : secondes UTC.
+  function rythme(budget, lignes, maintenant) {
+    var an = parseInt(budget.Exercice, 10), alloue = nombre(budget.Montant_alloue);
+    if (!an || !(alloue > 0) || pluriannuel(budget)) return null;
+    var debut = Date.UTC(an, 0, 1) / 1000, fin = Date.UTC(an + 1, 0, 1) / 1000;
+    if (maintenant < debut) return null;
+    var arret = Math.min(maintenant, fin - 1), clos = maintenant >= fin, sansDate = 0, total = 0, l = [];
+    lignes.forEach(function (x) {
+      var m = nombre(x.Montant_engage);
+      if (x.Annule || x.Nature === 'Recette' || !m) return;
+      total += m;
+      if (!x.Date) { sansDate += m; return; }
+      // Un engagement daté avant l'exercice compte dès janvier ; un engagement déjà saisi mais daté plus tard compte aujourd'hui.
+      l.push([Math.min(arret, Math.max(debut, x.Date)), m]);
+    });
+    if (l.length < 2) return null;
+    var points = [], cumul = sansDate, dernier = new Date(arret * 1000).getUTCMonth();
+    for (var mo = 0; mo <= dernier; mo++) {
+      var a = Date.UTC(an, mo, 1) / 1000, b = Math.min(Date.UTC(an, mo + 1, 1) / 1000 - 1, arret);
+      l.forEach(function (x) { if (x[0] >= a && x[0] <= Date.UTC(an, mo + 1, 1) / 1000 - 1) cumul += x[1]; });
+      points.push({ mois: mo, part: (b + 1 - debut) / (fin - debut), engage: arrondi(cumul) });
+    }
+    var part = (arret - debut) / (fin - debut), projete = null;
+    // Trop tôt dans l'année, une seule commande fausserait tout : pas de projection avant deux mois.
+    if (!clos && part >= 2 / 12 && total > 0) projete = arrondi(total / part);
+    var r = { exercice: an, alloue: alloue, engage: arrondi(total), sansDate: arrondi(sansDate), points: points, part: part, clos: clos, projete: projete };
+    var final = clos ? r.engage : projete;
+    r.ecart = final === null ? null : arrondi(alloue - final);
+    r.avis = final === null ? '' : r.ecart < -0.02 * alloue ? 'depasse' : r.ecart > 0.05 * alloue ? 'reste' : 'juste';
+    return r;
+  }
+
   var api = {
     NATURES: NATURES, COMMUNICATION: COMMUNICATION, CATEGORIES: CATEGORIES, DEFAUTS: DEFAUTS, NOM_COLONNE_CONFIG: NOM_COLONNE_CONFIG,
     COLONNES_PUBLIQUES: COLONNES_PUBLIQUES, MEMOS: MEMOS,
-    nombre: nombre, etat: etat, totaux: totaux, pluriannuel: pluriannuel, AIDE: AIDE, EXEMPLE: EXEMPLE, exercicesDe: exercicesDe, echeancier: echeancier, parBop: parBop, repartition: repartition, communication: communication, communique: communique, adresses: adresses,
+    nombre: nombre, etat: etat, totaux: totaux, rythme: rythme, pluriannuel: pluriannuel, AIDE: AIDE, EXEMPLE: EXEMPLE, exercicesDe: exercicesDe, echeancier: echeancier, parBop: parBop, repartition: repartition, communication: communication, communique: communique, adresses: adresses,
     schema: schema, formuleAcces: formuleAcces, formulesAccesConnues: formulesAccesConnues, colonnesSensibles: colonnesSensibles, regles: regles
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

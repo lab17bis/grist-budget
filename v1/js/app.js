@@ -104,7 +104,7 @@
     // Niveau de gestion : « public » donne accès aux options du budget public (cochées une à une) ; sinon le suivi reste celui d'une enveloppe simple.
     C.niveau = reglages.niveau === 'public' ? 'public' : 'simple';
     C.bop = C.niveau === 'public' && reglages.bop === true; C.aecp = C.niveau === 'public' && reglages.aecp === true; C.pluri = C.niveau === 'public' && reglages.pluri === true;
-    C.recettes = reglages.recettes !== false; C.repartition = reglages.repartition !== false;
+    C.recettes = reglages.recettes !== false; C.repartition = reglages.repartition !== false; C.rythme = reglages.rythme !== false;
     var page = Object.assign({ marque: 'République\nfrançaise', titre: 'Budgets', pied: { accessibilite: '' } }, reglages.page || {});
     if (window.PageDSFR) {
       var cible = window.PageDSFR.appliquer(page, { entete: document.getElementById('entete'), pied: document.getElementById('pied'), accueil: '#' });
@@ -216,6 +216,8 @@
         var l = Object.assign({ id: id }, a[3]);
         if (t === 'Budgets') { l.Acces = ['L', 'vous@exemple.fr']; var p = projet(l.Projet); l.Projet_nom = p ? p.Titre : ''; }
         data[t].push(l); ids.push(id);
+      } else if (a[0] === 'BulkAddRecord') {
+        a[2].forEach(function (_, i) { var n = {}; Object.keys(a[3]).forEach(function (c) { n[c] = a[3][c][i]; }); n.id = data[t].reduce(function (m, l) { return Math.max(m, l.id); }, 0) + 1; data[t].push(n); ids.push(n.id); });
       } else if (a[0] === 'UpdateRecord') {
         var x = data[t].filter(function (l) { return l.id === a[2]; })[0];
         if (x) Object.assign(x, a[3]);
@@ -266,7 +268,8 @@
       'Installez les règles d\'accès proposées : le détail sera réservé à l\'équipe de chaque budget, et seuls les budgets communiqués resteront visibles des autres, sans leurs lignes.</p>' +
       '<button type="button" class="fr-btn fr-btn--sm" data-action="ouvrir-donnees">Installer les règles (Réglages › Données)</button></div>';
   }
-  function chiffre(n, lib, mod) { return '<li class="bg-chiffre' + (mod ? ' bg-chiffre--' + mod : '') + '"><span class="bg-chiffre__n">' + esc(n) + '</span><span class="bg-chiffre__lib">' + esc(lib) + '</span></li>'; }
+  function chiffre(n, lib, mod) { return { n: n, lib: lib, etat: mod || '' }; }
+  function chiffres(l) { return window.NavLab.chiffres(l); }
   // Jauge : part engagée et part payée de l'enveloppe. Les valeurs sont toujours écrites en texte à côté.
   function jauge(t) {
     if (!(t.alloue > 0)) return '<p class="bg-gris fr-text--sm">Aucun montant alloué.</p>';
@@ -324,7 +327,7 @@
   function allerA(a) {
     var m = /^\/budget\/(\d+)$/.exec(a);
     etat.vue = m ? 'fiche' : a === '/communication' ? 'communication' : 'liste'; etat.budget = m ? +m[1] : null;
-    etat.edition = null; etat.ligne = null; etat.confirmer = null; etat.alerte = null;
+    etat.edition = null; etat.ligne = null; etat.confirmer = null; etat.alerte = null; etat.imp = null;
   }
   if (adresse) allerA(adresse.initiale);
 
@@ -401,10 +404,8 @@
       '</div>';
     if (lisibles.length) {
       var reste = Math.round((tot.alloue - tot.engage) * 100) / 100, dispo = Math.round((tot.cpAlloues - tot.paye) * 100) / 100;
-      h += L ? '<ul class="bg-chiffres">' + chiffre(euros(tot.alloue), 'AE allouées') + chiffre(euros(tot.engage), 'AE engagées') + chiffre(euros(reste), 'restent à engager (AE)', reste < 0 ? 'rouge' : '') +
-          chiffre(euros(tot.cpAlloues), 'CP alloués') + chiffre(euros(tot.paye), 'CP payés') + chiffre(euros(dispo), 'CP disponibles', dispo < 0 ? 'rouge' : '') + '</ul>'
-        : '<ul class="bg-chiffres">' + chiffre(euros(tot.alloue), 'alloués') + chiffre(euros(tot.engage), 'engagés') + chiffre(euros(tot.paye), 'payés') +
-          chiffre(euros(reste), 'restent à engager', tot.engage > tot.alloue ? 'rouge' : '') + '</ul>';
+      h += L ? chiffres([chiffre(euros(tot.alloue), 'AE allouées'), chiffre(euros(tot.engage), 'AE engagées'), chiffre(euros(reste), 'restent à engager (AE)', reste < 0 ? 'rouge' : ''), chiffre(euros(tot.cpAlloues), 'CP alloués'), chiffre(euros(tot.paye), 'CP payés'), chiffre(euros(dispo), 'CP disponibles', dispo < 0 ? 'rouge' : '')])
+        : chiffres([chiffre(euros(tot.alloue), 'alloués'), chiffre(euros(tot.engage), 'engagés'), chiffre(euros(tot.paye), 'payés'), chiffre(euros(reste), 'restent à engager', tot.engage > tot.alloue ? 'rouge' : '')]);
       if (lisibles.length < bs.length) h += '<p class="fr-text--xs bg-gris">Totaux des ' + lisibles.length + ' budgets dont vous faites partie de l\'équipe. Les autres ne montrent que ce qu\'ils communiquent.</p>';
       if (Bp) h += syntheseBop(lisibles);
       h += comprendre(false);
@@ -498,13 +499,14 @@
     h += '<p>' + badgeCommunication(b) + ' ' + alertesBudget(t, b) + '</p>';
     var arr = function (n) { return Math.round(n * 100) / 100; };
     if (optAecp()) {
-      h += '<h2 class="fr-h6 fr-mb-1w">' + terme('ae', 'Autorisations d\'engagement (AE)') + '</h2><ul class="bg-chiffres">' + chiffre(euros(t.alloue), 'AE allouées') + chiffre(euros(t.prevu), 'AE prévues', t.depassePrevu ? 'orange' : '') +
-        chiffre(euros(t.engage), 'AE engagées', t.depasseEngage ? 'rouge' : '') + chiffre(euros(t.reste), 'restent à engager', t.reste < 0 ? 'rouge' : '') + '</ul>' +
-        '<h2 class="fr-h6 fr-mb-1w">' + terme('cp', 'Crédits de paiement (CP)') + '</h2><ul class="bg-chiffres">' + chiffre(euros(t.cpAlloues), 'CP alloués') + chiffre(euros(t.cpPrevus), 'CP prévus', t.depasseCpPrevus ? 'orange' : '') +
-        chiffre(euros(t.paye), 'CP payés', t.depasseCp ? 'rouge' : '') + chiffre(euros(t.disponibleCp), 'CP disponibles', t.disponibleCp < 0 ? 'rouge' : '') + chiffre(euros(t.restePayer), 'restent à payer (engagé non payé)') + '</ul>';
+      h += '<h2 class="fr-h6 fr-mb-1w">' + terme('ae', 'Autorisations d\'engagement (AE)') + '</h2>' +
+        chiffres([chiffre(euros(t.alloue), 'AE allouées'), chiffre(euros(t.prevu), 'AE prévues', t.depassePrevu ? 'orange' : ''), chiffre(euros(t.engage), 'AE engagées', t.depasseEngage ? 'rouge' : ''),
+          chiffre(euros(t.reste), 'restent à engager', t.reste < 0 ? 'rouge' : '')]) +
+        '<h2 class="fr-h6 fr-mb-1w">' + terme('cp', 'Crédits de paiement (CP)') + '</h2>' +
+        chiffres([chiffre(euros(t.cpAlloues), 'CP alloués'), chiffre(euros(t.cpPrevus), 'CP prévus', t.depasseCpPrevus ? 'orange' : ''), chiffre(euros(t.paye), 'CP payés', t.depasseCp ? 'rouge' : ''),
+          chiffre(euros(t.disponibleCp), 'CP disponibles', t.disponibleCp < 0 ? 'rouge' : ''), chiffre(euros(t.restePayer), 'restent à payer (engagé non payé)')]);
     } else {
-      h += '<ul class="bg-chiffres">' + chiffre(euros(t.alloue), 'alloués') + chiffre(euros(t.prevu), 'prévus', t.depassePrevu ? 'orange' : '') + chiffre(euros(t.engage), 'engagés', t.depasseEngage ? 'rouge' : '') +
-        chiffre(euros(t.paye), 'payés') + chiffre(euros(t.reste), 'restent à engager', t.reste < 0 ? 'rouge' : '') + '</ul>';
+      h += chiffres([chiffre(euros(t.alloue), 'alloués'), chiffre(euros(t.prevu), 'prévus', t.depassePrevu ? 'orange' : ''), chiffre(euros(t.engage), 'engagés', t.depasseEngage ? 'rouge' : ''), chiffre(euros(t.paye), 'payés'), chiffre(euros(t.reste), 'restent à engager', t.reste < 0 ? 'rouge' : '')]);
     }
     if (t.recettesPrevues || t.recettesEncaissees) h += '<p class="fr-text--sm">Recettes et cofinancements : ' + euros(t.recettesPrevues) + ' attendus, ' + euros(t.recettesEncaissees) + ' encaissés.</p>';
     h += jauge(t);
@@ -517,12 +519,114 @@
         (K.pluriannuel(b) ? ' : il sera couvert par les CP des exercices suivants.' : ', et le budget ne court que sur un exercice : prévoyez les CP nécessaires' + (optPluri() ? ' ou cochez « Budget pluriannuel » s\'il court sur plusieurs exercices.' : '.')) + '</p></div>';
     }
     if (optPluri() && K.pluriannuel(b)) h += blocEcheancier(b, ls);
+    if (C.rythme) h += blocRythme(b, ls);
     h += comprendre(false) + (C.repartition ? blocRepartition(ls) : '') + blocLignes(b, ls);
     var c2 = K.communication(b, ls);
     h += '<section class="bg-bloc bg-ecran"><h2 class="fr-h5">Ce que voit le public</h2>' + (c2 ? carteCommunication(c2) :
       '<p class="bg-vide">Ce budget n\'est pas communiqué : il n\'apparaît qu\'à son équipe. Modifiez-le pour le communiquer.</p>') + '</section>';
     if (b.Notes) h += '<section class="bg-bloc"><h2 class="fr-h5">Notes de l\'équipe</h2><p class="bg-pre">' + esc(b.Notes) + '</p></section>';
     return h;
+  }
+
+  // --- Rythme de la dépense ---------------------------------------------------------
+  var MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  function blocRythme(b, ls) {
+    var r = K.rythme(b, ls, Date.now() / 1000);
+    if (!r) return '';
+    var W = Math.max(200, Math.min(860, (app.clientWidth ? app.clientWidth - 2 * parseFloat(getComputedStyle(app).paddingLeft || 0) : 800) - 44)), petit = W < 520, H = petit ? 240 : 290, g = { l: petit ? 52 : 74, r: petit ? 12 : 96, t: 34, b: 30 };
+    var max = Math.max(r.alloue, r.engage, r.projete || 0) * 1.04, pas = Math.pow(10, Math.floor(Math.log(max / 4) / Math.LN10)); pas = [1, 2, 2.5, 5, 10].map(function (k) { return k * pas; }).filter(function (k) { return max / k <= 5; })[0];
+    var x = function (p) { return Math.round((g.l + p * (W - g.l - g.r)) * 10) / 10; }, y = function (v) { return Math.round((H - g.b - v / max * (H - g.t - g.b)) * 10) / 10; };
+    var court = function (v) { return petit && v >= 1000 ? (v / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' k€' : euros(v); };
+    var s = '';
+    for (var v = 0; v <= max; v += pas) s += '<line class="bg-ry-grille" x1="' + g.l + '" x2="' + x(1) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="bg-ry-axe" text-anchor="end" x="' + (g.l - 8) + '" y="' + (y(v) + 4) + '">' + esc(court(v)) + '</text>';
+    MOIS.forEach(function (m, i) { if (i % (petit ? 3 : 2) === 0) s += '<text class="bg-ry-axe" x="' + x(i / 12) + '" y="' + (H - 8) + '">' + m + '</text>'; });
+    s += '<line class="bg-ry-regulier" x1="' + x(0) + '" y1="' + y(0) + '" x2="' + x(1) + '" y2="' + y(r.alloue) + '"/>' + (petit ? '' : '<text class="bg-ry-axe" x="' + (x(0.34) - 10) + '" text-anchor="end" y="' + (y(r.alloue * 0.34) - 8) + '">Dépense régulière</text>') +
+      '<line class="bg-ry-enveloppe" x1="' + x(0) + '" x2="' + x(1) + '" y1="' + y(r.alloue) + '" y2="' + y(r.alloue) + '"/><text class="bg-ry-fort" x="' + (x(0) + 4) + '" y="' + (y(r.alloue) - 8) + '">Enveloppe : ' + esc(euros(r.alloue)) + '</text>';
+    var d = 'M' + x(0) + ' ' + y(r.sansDate); r.points.forEach(function (p) { d += 'L' + x(p.part) + ' ' + y(p.engage); });
+    s += '<path class="bg-ry-engage" d="' + d + '"/>';
+    var fx = x(r.points[r.points.length - 1].part), fy = y(r.engage), haut = fy - 12 < g.t + 10;
+    if (r.projete !== null) s += '<line class="bg-ry-projete" x1="' + fx + '" y1="' + fy + '" x2="' + x(1) + '" y2="' + y(r.projete) + '"/><circle class="bg-ry-fin" cx="' + x(1) + '" cy="' + y(r.projete) + '" r="5"/>' +
+      (petit ? '' : '<text class="bg-ry-bleu" x="' + (x(1) + 10) + '" y="' + (y(r.projete) - 2) + '">' + esc(euros(Math.round(r.projete / 100) * 100)) + '</text><text class="bg-ry-axe" x="' + (x(1) + 10) + '" y="' + (y(r.projete) + 14) + '">fin décembre</text>');
+    s += '<circle class="bg-ry-point" cx="' + fx + '" cy="' + fy + '" r="5"/><text class="bg-ry-bleu" x="' + fx + '" y="' + (fy + (haut || r.engage < r.alloue * r.part ? 20 : -12)) + '" text-anchor="' + (fx > W * 0.7 ? 'end' : fx < g.l + 60 ? 'start' : 'middle') + '">Engagé : ' + esc(euros(r.engage)) + '</text>';
+    var ecart = euros(Math.round(Math.abs(r.ecart || 0) / (Math.abs(r.ecart) >= 1000 ? 100 : 10)) * (Math.abs(r.ecart) >= 1000 ? 100 : 10));
+    var phrase = r.clos ? (r.avis === 'reste' ? '<strong>' + euros(r.ecart) + ' n\'ont pas été engagés</strong> sur l\'exercice ' + r.exercice + '.' : r.avis === 'depasse' ? 'L\'engagé a dépassé l\'enveloppe.' : 'L\'enveloppe a été engagée presque en entier.')
+      : r.projete === null ? 'Trop tôt dans l\'année pour prolonger la courbe : la projection s\'affiche à partir de mars.'
+        : r.avis === 'reste' ? 'À ce rythme, <strong>' + ecart + ' resteraient sans emploi</strong> au 31 décembre.' : r.avis === 'depasse' ? 'À ce rythme, <strong>l\'enveloppe serait dépassée de ' + ecart + '</strong> au 31 décembre.' : 'À ce rythme, l\'enveloppe serait engagée presque en entier au 31 décembre.';
+    var resume = 'Engagé cumulé en ' + r.exercice + ' : ' + euros(r.engage) + ' sur ' + euros(r.alloue) + '. Les valeurs par mois sont dans le tableau qui suit.';
+    return '<section class="bg-bloc bg-bloc-rythme"><h2 class="fr-h5">Rythme de la dépense</h2><svg class="bg-rythme" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(resume) + '">' + s + '</svg>' +
+      '<div class="fr-alert fr-alert--' + (r.avis === 'depasse' ? 'warning' : 'info') + ' fr-alert--sm fr-mt-1w"><p>' + phrase + '</p></div>' +
+      '<p class="fr-text--xs bg-gris fr-mt-1w fr-mb-1w">' + (r.projete !== null ? 'La projection prolonge l\'allure moyenne depuis janvier : c\'est un repère, pas une prévision comptable. ' : '') + (r.sansDate ? euros(r.sansDate) + ' engagés sans date sont comptés dès janvier.' : '') + '</p>' +
+      '<details class="bg-ecran"><summary class="fr-text--sm">Voir les valeurs par mois</summary><div class="fr-table fr-table--sm fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container"><div class="fr-table__content"><table><caption>Engagé cumulé par mois</caption><thead><tr><th scope="col">Mois</th><th scope="col" class="bg-num">Engagé cumulé</th><th scope="col" class="bg-num">Dépense régulière</th></tr></thead><tbody>' +
+      r.points.map(function (p) { return '<tr><td>' + MOIS[p.mois] + ' ' + r.exercice + '</td><td class="bg-num">' + euros(p.engage) + '</td><td class="bg-num">' + euros(Math.round(r.alloue * p.part)) + '</td></tr>'; }).join('') + '</tbody></table></div></div></div></div></details></section>';
+  }
+
+  // --- Importer des lignes : même parcours que l'import de l'annuaire -----------------
+  var CHAMPS_IMPORT = [['Libelle', 'Libellé', /^(libelle|objet|intitule|designation|description|nature de la depense)/], ['Montant_engage', 'Engagé', /(engage|commande|montant ttc|montant)/], ['Montant_prevu', 'Prévu', /(prevu|previsionnel|devis|estim)/], ['Montant_paye', 'Payé', /(paye|regle|liquide|mandate|facture ttc)/],
+    ['Date', 'Date', /date/], ['Tiers', 'Tiers', /(tiers|fournisseur|prestataire|beneficiaire|societe)/], ['Reference', 'Référence', /(reference|^ref|numero|n° |bon de commande|piece$)/], ['Categorie', 'Catégorie', /(categorie|compte|nature)/]];
+  function simple(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); }
+  function champsImport() { var A = optAecp(); return CHAMPS_IMPORT.map(function (c) { return [c[0], A && c[0] === 'Montant_engage' ? 'AE engagées' : A && c[0] === 'Montant_prevu' ? 'AE prévues' : A && c[0] === 'Montant_paye' ? 'CP payés' : c[1], c[2]]; }); }
+  function demarrerImport(texte, nom) {
+    var c = window.ImportLab.lire(texte), corr = {}, pris = {};
+    // Les colonnes les plus reconnaissables d'abord : « Montant payé » ne doit pas être pris pour l'engagé.
+    ['Montant_paye', 'Montant_prevu', 'Montant_engage', 'Libelle', 'Date', 'Tiers', 'Reference', 'Categorie'].forEach(function (k) {
+      var re = CHAMPS_IMPORT.filter(function (x) { return x[0] === k; })[0][2], i = c.entetes.findIndex(function (e, n) { return !pris[n] && re.test(simple(e)); });
+      if (i >= 0) { corr[k] = i; pris[i] = 1; }
+    });
+    etat.imp = { budget: etat.budget, nom: nom, entetes: c.entetes, lignes: c.lignes, corr: corr, doublons: false };
+    rendre();
+  }
+  function cleLigne(l) { return simple(l.Libelle) + '|' + (K.nombre(l.Montant_engage) || K.nombre(l.Montant_prevu) || K.nombre(l.Montant_paye)) + '|' + (l.Date || ''); }
+  function analyserImport() {
+    var imp = etat.imp, b = budget(imp.budget), deja = {}, refs = {}, cats = {};
+    lignesDu(b).forEach(function (l) { deja[cleLigne(l)] = 1; deja[cleLigne(Object.assign({}, l, { Date: null }))] = 1; if (l.Reference) refs[simple(l.Reference) + '|' + simple(l.Libelle)] = 1; });
+    C.categories.forEach(function (c) { cats[simple(c)] = c; });
+    var autre = C.categories.filter(function (c) { return simple(c) === 'autre'; })[0] || '';
+    return imp.lignes.map(function (cells, n) {
+      var val = function (k) { var i = imp.corr[k]; return i === undefined ? '' : String(cells[i] || '').trim(); }, r = { n: n + 2, l: { Libelle: val('Libelle'), Nature: 'Dépense', Tiers: val('Tiers'), Reference: val('Reference') }, vu: '' };
+      var montants = ['Montant_engage', 'Montant_prevu', 'Montant_paye'], lus = montants.map(function (k) { return window.ImportLab.montant(val(k)); }), d = window.ImportLab.date(val('Date'));
+      montants.forEach(function (k, i) { r.l[k] = lus[i]; if (!r.vu && val(k)) r.vu = lus[i] === lus[i] ? euros(lus[i]) : val(k); });
+      r.l.Date = d; r.date = d === d ? dateTexte(d) : val('Date');
+      r.l.Categorie = cats[simple(val('Categorie'))] || (val('Categorie') ? autre : '');
+      if (!r.l.Libelle) { r.statut = 'erreur'; r.raison = 'Libellé manquant'; }
+      else if (lus.some(function (m) { return m !== m; })) { r.statut = 'erreur'; r.raison = 'Montant illisible'; }
+      else if (lus.every(function (m) { return m === null; })) { r.statut = 'erreur'; r.raison = 'Aucun montant'; }
+      else if (d !== d) { r.statut = 'erreur'; r.raison = 'Date illisible'; }
+      else {
+        var k = cleLigne(r.l), kr = r.l.Reference ? simple(r.l.Reference) + '|' + simple(r.l.Libelle) : null;
+        r.statut = deja[k] || (kr && refs[kr]) ? 'existe' : 'nouvelle';
+        deja[k] = 1; if (kr) refs[kr] = 1;
+      }
+      return r;
+    });
+  }
+  function blocImport(b) {
+    var imp = etat.imp, h = '<section class="bg-bloc bg-import gp-ecriture"><h2 class="fr-h5" id="bg-import-titre" tabindex="-1">Importer des lignes de dépense</h2>' +
+      '<p>Un fichier CSV enregistré depuis un tableur ou un autre logiciel (séparateur point-virgule ou virgule, première ligne = noms des colonnes). Rien n\'est écrit avant votre validation.</p>' +
+      '<div class="fr-upload-group fr-mb-3w"><label class="fr-label" for="imp-fichier">Fichier CSV<span class="fr-hint-text">Le fichier est lu dans votre navigateur ; il n\'est envoyé nulle part.</span></label><input class="fr-upload" type="file" id="imp-fichier" accept=".csv,text/csv,text/plain"></div>' +
+      '<details class="fr-mb-3w"><summary>Ou coller le contenu</summary><div class="fr-input-group"><label class="fr-label" for="imp-texte">Contenu CSV</label><textarea class="fr-input" id="imp-texte" rows="6"></textarea></div><button type="button" class="fr-btn fr-btn--sm fr-btn--secondary" data-action="lire-texte">Lire ce contenu</button></details>';
+    var quitter = '<button type="button" class="fr-btn fr-btn--secondary" data-action="abandonner-import">Abandonner</button>';
+    if (!imp.lignes) return h + quitter + '</section>';
+    if (!imp.lignes.length) return h + '<p>Le fichier ne contient aucune ligne de données.</p>' + quitter + '</section>';
+    h += '<h3 class="fr-h6">Correspondance des colonnes</h3><p class="fr-text--sm">' + imp.lignes.length + ' ligne(s) lue(s)' + (imp.nom ? ' dans ' + esc(imp.nom) : '') + '. Indiquez pour chaque champ la colonne du fichier. Un libellé et un montant sont obligatoires.</p><div class="bg-import__champs">' +
+      champsImport().map(function (c) {
+        return '<div class="fr-select-group"><label class="fr-label" for="imp-' + c[0] + '">' + esc(c[1]) + '</label><select class="fr-select" id="imp-' + c[0] + '" data-corr="' + c[0] + '"><option value="">Ignorer</option>' +
+          imp.entetes.map(function (e, i) { return '<option value="' + i + '"' + (imp.corr[c[0]] === i ? ' selected' : '') + '>' + esc(e || 'Colonne ' + (i + 1)) + '</option>'; }).join('') + '</select></div>';
+      }).join('') + '</div><div class="fr-checkbox-group fr-mb-2w"><input type="checkbox" id="imp-doub" data-imp-doublons' + (imp.doublons ? ' checked' : '') + '><label class="fr-label" for="imp-doub">Importer aussi les lignes déjà présentes<span class="fr-hint-text">Même libellé, même montant et même date, ou même référence.</span></label></div>';
+    var an = analyserImport(), n = { nouvelle: 0, existe: 0, erreur: 0 }; an.forEach(function (r) { n[r.statut]++; });
+    var a = n.nouvelle + (imp.doublons ? n.existe : 0);
+    h += '<h3 class="fr-h6">Aperçu</h3><p role="status">' + n.nouvelle + ' nouvelle(s), ' + n.existe + ' déjà présente(s), ' + n.erreur + ' en erreur.</p>' +
+      '<div class="fr-table fr-table--sm fr-table--no-caption bg-table"><div class="fr-table__wrapper"><div class="fr-table__container" tabindex="0" role="group" aria-label="Tableau, défilement horizontal possible"><div class="fr-table__content"><table><caption>Aperçu de l\'import</caption><thead><tr><th scope="col">Ligne</th><th scope="col">Libellé</th><th scope="col">Tiers</th><th scope="col">Date</th><th scope="col" class="bg-num">Montant</th><th scope="col">Résultat</th></tr></thead><tbody>' +
+      an.slice(0, 200).map(function (r) { return '<tr><td>' + r.n + '</td><td>' + esc(r.l.Libelle) + '</td><td>' + esc(r.l.Tiers) + '</td><td>' + esc(r.date) + '</td><td class="bg-num">' + esc(r.vu) + '</td><td>' + (r.statut === 'nouvelle' ? badge('Nouvelle', 'success') : r.statut === 'existe' ? badge('Déjà présente', 'info') : badge(r.raison, 'error')) + '</td></tr>'; }).join('') +
+      '</tbody></table></div></div></div></div>' + (an.length > 200 ? '<p class="fr-text--sm">Seules les 200 premières lignes sont affichées.</p>' : '') +
+      '<ul class="fr-btns-group fr-btns-group--inline-md fr-mt-2w"><li><button type="button" class="fr-btn" data-action="importer-lignes"' + (a ? '' : ' disabled') + '>' + (a > 1 ? 'Importer ' + a + ' lignes' : a ? 'Importer 1 ligne' : 'Aucune ligne à importer') + '</button></li><li>' + quitter + '</li></ul>';
+    return h + '</section>';
+  }
+  function importerLignes() {
+    var imp = etat.imp, l = analyserImport().filter(function (r) { return r.statut === 'nouvelle' || (imp.doublons && r.statut === 'existe'); });
+    if (!l.length) return;
+    var cols = { Budget: l.map(function () { return imp.budget; }) };
+    ['Libelle', 'Nature', 'Categorie', 'Montant_prevu', 'Montant_engage', 'Montant_paye', 'Date', 'Tiers', 'Reference'].forEach(function (c) { if (DEMO || aColonne('Budget_lignes', c)) cols[c] = l.map(function (r) { return r.l[c]; }); });
+    executer([['BulkAddRecord', 'Budget_lignes', l.map(function () { return null; }), cols]], l.length > 1 ? l.length + ' lignes importées.' : '1 ligne importée.', function () { etat.imp = null; });
   }
 
   function barres(items, total, cle) {
@@ -620,6 +724,7 @@
   function etatLigne(l) { return l.Etat && ETATS.indexOf(l.Etat) >= 0 ? l.Etat : K.etat(l); }
   var COULEUR_ETAT = { 'Payé': 'success', 'Encaissé': 'success', 'Payé en partie': 'info', 'Encaissé en partie': 'info', 'Engagé': 'info', 'Acquis': 'info', 'Prévu': '', 'Attendu': '', 'Annulé': 'error' };
   function blocLignes(b, ls) {
+    if (etat.imp && etat.imp.budget === b.id && !PUBLIC) return blocImport(b);
     var f = etat.filtreLignes;
     var vues = ls.filter(function (l) {
       if (f === 'Dépense') return l.Nature !== 'Recette';
@@ -628,7 +733,7 @@
       return true;
     }).sort(function (a, c) { return (num(a.Date) - num(c.Date)) || (a.id - c.id); });
     var h = '<section class="bg-bloc"><div class="bg-titre-ligne"><h2 class="fr-h5">Dépenses et recettes</h2>' +
-      '<button type="button" class="fr-btn fr-btn--sm fr-icon-add-line fr-btn--icon-left gp-ecriture" data-action="nouvelle-ligne">Ajouter une ligne</button></div>';
+      '<div class="lab-gestes"><button type="button" class="fr-btn fr-btn--sm fr-icon-add-line fr-btn--icon-left gp-ecriture" data-action="nouvelle-ligne">Ajouter une ligne</button>' + (PUBLIC ? '' : '<button type="button" class="fr-btn fr-btn--sm fr-btn--secondary fr-icon-upload-line fr-btn--icon-left gp-ecriture" data-action="ouvrir-import">Importer un fichier</button>') + '</div></div>';
     if (etat.ligne === 'nouvelle') h += formulaireLigne(b, null);
     h += '<div class="fr-select-group bg-filtre-lignes"><label class="fr-label" for="bg-fl">Afficher</label><select class="fr-select" id="bg-fl" data-filtre-lignes>' +
       [['', 'Toutes les lignes'], ['Dépense', 'Dépenses'], ['Recette', 'Recettes et cofinancements'], ['ouvertes', 'Lignes non soldées']].filter(function (o) { return o[0] !== 'Recette' || C.recettes || lignesDu(b).some(function (l) { return l.Nature === 'Recette'; }); }).map(function (o) {
@@ -842,7 +947,7 @@
     var cat = document.getElementById('rg-cat'), seuil = document.getElementById('rg-seuil');
     var niv = document.querySelector('input[name=rg-niveau]:checked'); if (niv) { if (niv.value === 'public') b.niveau = 'public'; else delete b.niveau; }
     ['bop', 'aecp', 'pluri'].forEach(function (k) { var c = document.getElementById('rg-' + k); if (c) { if (c.checked) b[k] = true; else delete b[k]; } });
-    ['recettes', 'repartition'].forEach(function (k) { var c = document.getElementById('rg-' + k); if (c) { if (c.checked) delete b[k]; else b[k] = false; } });
+    ['recettes', 'repartition', 'rythme'].forEach(function (k) { var c = document.getElementById('rg-' + k); if (c) { if (c.checked) delete b[k]; else b[k] = false; } });
     delete b.lolf;
     if (cat) { var l = cat.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); if (l.length) b.categories = l; else delete b.categories; }
     if (seuil) { var s = num(seuil.value); if (s > 0 && s <= 100) b.seuil = s; else delete b.seuil; }
@@ -880,7 +985,8 @@
         '<p class="fr-text--sm">Si une option demande des colonnes absentes du document, le widget le signale et propose de les ajouter, sans rien renommer ni supprimer.</p>' + comprendreComplet() : '') + '</section>' +
       '<section><h2 class="fr-h5">Affichage</h2>' +
       optionReglage('recettes', 'Suivre les recettes et cofinancements', 'Permet de saisir des lignes de recette (cofinancement, participation) à côté des dépenses. Décoché, seules les dépenses sont proposées ; les recettes déjà saisies restent affichées.', b.recettes !== false) +
-      optionReglage('repartition', 'Montrer la répartition par catégorie', 'Affiche, sur la fiche d\'un budget, la répartition des dépenses prévues par catégorie.', b.repartition !== false) + '</section>' +
+      optionReglage('repartition', 'Montrer la répartition par catégorie', 'Affiche, sur la fiche d\'un budget, la répartition des dépenses prévues par catégorie.', b.repartition !== false) +
+      optionReglage('rythme', 'Montrer le rythme de la dépense', 'Affiche, sur la fiche d\'un budget, la courbe de l\'engagé sur l\'exercice et ce que donnerait la même allure jusqu\'en décembre.', b.rythme !== false) + '</section>' +
       '<section><h2 class="fr-h5">Catégories de dépenses</h2>' +
       '<div class="fr-input-group"><label class="fr-label" for="rg-cat">Catégories<span class="fr-hint-text">Une par ligne. Elles servent à la saisie des lignes et à la répartition communiquée. Une catégorie retirée reste sur les lignes qui l\'utilisent.</span></label>' +
       '<textarea class="fr-input" rows="8" id="rg-cat">' + esc((b.categories || K.DEFAUTS.categories).join('\n')) + '</textarea></div></section>' +
@@ -990,8 +1096,8 @@
     var el = e.target.closest('button');
     if (!el || !app.contains(el)) return;
     var a = el.getAttribute('data-action');
-    if (el.hasAttribute('data-vue')) { etat.vue = el.getAttribute('data-vue'); etat.edition = null; etat.ligne = null; etat.confirmer = null; etat.alerte = null; rendre(); return; }
-    if (el.hasAttribute('data-fiche')) { etat.vue = 'fiche'; etat.budget = num(el.getAttribute('data-fiche')); etat.edition = null; etat.ligne = null; etat.confirmer = null; etat.alerte = null; etat.filtreLignes = ''; rendre(); window.scrollTo(0, 0); return; }
+    if (el.hasAttribute('data-vue')) { etat.vue = el.getAttribute('data-vue'); etat.imp = null; etat.edition = null; etat.ligne = null; etat.confirmer = null; etat.alerte = null; rendre(); return; }
+    if (el.hasAttribute('data-fiche')) { etat.vue = 'fiche'; etat.budget = num(el.getAttribute('data-fiche')); etat.imp = null; etat.edition = null; etat.ligne = null; etat.confirmer = null; etat.alerte = null; etat.filtreLignes = ''; rendre(); window.scrollTo(0, 0); return; }
     if (el.hasAttribute('data-installer')) { el.disabled = true; installer(el.getAttribute('data-installer') === 'exemple'); return; }
     if (a === 'completer') { el.disabled = true; completer(); return; }
     if (a === 'ouvrir-donnees') { if (configLab) configLab.onglet('donnees'); return; }
@@ -1010,6 +1116,10 @@
       return;
     }
     if (a === 'nouvelle-ligne') { etat.ligne = 'nouvelle'; etat.confirmer = null; rendre(); return; }
+    if (a === 'ouvrir-import') { etat.imp = { budget: etat.budget }; etat.ligne = null; etat.alerte = null; rendre(); var ti = document.getElementById('bg-import-titre'); if (ti) ti.focus(); return; }
+    if (a === 'abandonner-import') { etat.imp = null; rendre(); return; }
+    if (a === 'lire-texte') { demarrerImport(document.getElementById('imp-texte').value, ''); return; }
+    if (a === 'importer-lignes') { importerLignes(); return; }
     if (a === 'annuler-ligne') { etat.ligne = null; rendre(); return; }
     if (el.hasAttribute('data-modifier-ligne')) { etat.ligne = num(el.getAttribute('data-modifier-ligne')); etat.confirmer = null; rendre(); return; }
     if (el.hasAttribute('data-supprimer-ligne')) { etat.confirmer = { type: 'ligne', id: num(el.getAttribute('data-supprimer-ligne')) }; rendre(); return; }
@@ -1034,6 +1144,9 @@
     }
     var el = e.target;
     if (!app.contains(el)) return;
+    if (el.id === 'imp-fichier') { if (el.files && el.files[0]) window.ImportLab.fichier(el.files[0], demarrerImport); return; }
+    if (el.hasAttribute('data-corr')) { var kc = el.getAttribute('data-corr'); if (el.value === '') delete etat.imp.corr[kc]; else etat.imp.corr[kc] = num(el.value); rendre(); var sc = document.getElementById(el.id); if (sc) sc.focus(); return; }
+    if (el.hasAttribute('data-imp-doublons')) { etat.imp.doublons = el.checked; rendre(); var sd = document.getElementById('imp-doub'); if (sd) sd.focus(); return; }
     var f = el.getAttribute('data-filtre');
     if (f && f !== 'recherche') { etat.filtres[f] = el.value; rendre(); return; }
     if (el.hasAttribute('data-filtre-lignes')) { etat.filtreLignes = el.value; rendre(); var s = document.getElementById('bg-fl'); if (s) s.focus(); return; }
@@ -1061,6 +1174,13 @@
       l.Budget = num(f.getAttribute('data-budget'));
       executer([['AddRecord', 'Budget_lignes', null, l]], 'Ligne ajoutée.', function () { etat.ligne = null; });
     }
+  });
+  // La courbe du rythme est dessinée à la largeur de la page : elle est refaite si la largeur change.
+  var largeurVue = window.innerWidth, minuterieVue = null;
+  window.addEventListener('resize', function () {
+    if (window.innerWidth === largeurVue) return;
+    largeurVue = window.innerWidth; clearTimeout(minuterieVue);
+    minuterieVue = setTimeout(function () { if (document.querySelector('.bg-rythme') && !etat.imp && !etat.ligne && !etat.edition) rendre(); }, 200);
   });
   window.addEventListener('hashchange', function () { if (configLab && configLab.ongletActif() !== 'apercu') configLab.onglet(location.hash === '#reglages' ? 'reglages' : 'vue'); });
 

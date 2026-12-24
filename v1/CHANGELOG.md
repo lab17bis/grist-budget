@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## 2026-12-24
+
+- Prêt pour une future version : quand le dépôt en annonce une, les propriétaires du document peuvent changer de version depuis l'éditeur, sans rien recopier. Rien ne s'affiche pour l'instant.
+- Rythme de dépense : la courbe de l'engagé face au temps écoulé de l'exercice.
+- Importer des lignes depuis un tableur (CSV ou copier-coller) : colonnes à associer, aperçu, montants ambigus signalés au lieu d'être devinés, doublons repérés.
+- Bandeau de chiffres harmonisé dans tous les widgets : même présentation, mêmes repères au téléphone et en thème sombre.
+
 ## 2026-12-23
 
 - Les personnes qui ne sont pas propriétaires ne voient plus d'avertissement à tort (document à mettre à jour, colonnes manquantes, règles à installer) : Grist leur masque ces informations, le widget ne peut pas conclure.

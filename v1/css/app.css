@@ -24,12 +24,6 @@ body { background: var(--background-alt-grey); color: var(--text-default-grey); 
 .bg-filtre-lignes { max-width: 20rem; }
 
 /* Chiffres clés : la couleur double toujours un texte */
-.bg-chiffres { display: flex; flex-wrap: wrap; gap: 1rem; list-style: none; margin: 0 0 1rem; padding: 0; }
-.bg-chiffre { flex: 1 1 9rem; padding: .75rem 1rem; border-left: 6px solid var(--border-default-blue-france); background: var(--background-default-grey); }
-.bg-chiffre--orange { border-left-color: var(--border-plain-warning); }
-.bg-chiffre--rouge { border-left-color: var(--border-plain-error); }
-.bg-chiffre__n { display: block; font-size: 1.5rem; font-weight: 700; line-height: 1.2; color: var(--text-title-grey); font-variant-numeric: tabular-nums; }
-.bg-chiffre__lib { font-size: .875rem; }
 
 /* Jauge : engagé (clair) puis payé (plein) */
 .bg-jauge { position: relative; height: .75rem; background: var(--background-contrast-grey); border-radius: .375rem; overflow: hidden; min-width: 6rem; }
@@ -119,3 +113,20 @@ abbr[title] { text-decoration: underline dotted; cursor: help; }
 }
 .bg-papier { display: none; margin: 0 0 .5rem; }
 @media print { .bg-papier { color: #3a3a3a; } }
+
+/* Rythme de la dépense. Le trait est distingué par sa forme autant que par sa couleur. */
+.bg-rythme { display: block; max-width: 100%; height: auto; font-family: Marianne, arial, sans-serif; font-size: 12px; }
+.bg-rythme text { fill: var(--text-mention-grey); }
+.bg-rythme .bg-ry-fort { fill: var(--text-title-grey); font-weight: 700; }
+.bg-rythme .bg-ry-bleu { fill: var(--text-action-high-blue-france); font-weight: 700; }
+.bg-ry-grille { stroke: var(--border-default-grey); }
+.bg-ry-enveloppe { stroke: var(--border-plain-grey); stroke-width: 2; }
+.bg-ry-regulier { stroke: var(--border-plain-grey); stroke-width: 1.5; stroke-dasharray: 6 5; opacity: .7; }
+.bg-ry-engage { fill: none; stroke: var(--border-action-high-blue-france); stroke-width: 3; stroke-linejoin: round; }
+.bg-ry-projete { stroke: var(--border-action-high-blue-france); stroke-width: 3; stroke-dasharray: 2 5; }
+.bg-ry-point { fill: var(--border-action-high-blue-france); }
+.bg-ry-fin { fill: var(--background-default-grey); stroke: var(--border-action-high-blue-france); stroke-width: 3; }
+
+/* Import de lignes. */
+.bg-import__champs { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0 1rem; margin-bottom: 1rem; }
+#bg-import-titre:focus { outline-offset: 4px; }
